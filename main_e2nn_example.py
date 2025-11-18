@@ -1519,7 +1519,6 @@ def constr10(x):
     return vehicle_side_impact(x, 9)
 
 
-
 problem_iters = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]
 acquisition_function_names = ["E2NN-EMI"]
 ratio = 4.0   # sample all within factor of 4
