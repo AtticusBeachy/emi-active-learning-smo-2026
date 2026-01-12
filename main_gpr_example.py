@@ -11,18 +11,16 @@ import numpy as np
 from numpy.random import default_rng
 rng = default_rng()
 
-from scipy.stats import multivariate_normal
 from scipy.stats import norm
-
-import scipy
-from scipy.optimize import minimize
 
 from pyDOE3 import lhs, ff2n
 
 import pickle
 import os  # for making folders to put plots in
 
-
+from fit_gpr import fit_gpr
+from predict_gpr_transform import predict_gpr_transform
+from global_optimization import global_optimization
 from user_defined_test_functions import fun3d_simulation_lift_force
 
 ################################################################################
@@ -90,6 +88,7 @@ def run_egra_problem(acquisition_function_name, problem_iter, ratio):
     N_constr = len(Fs)
     Ntest = 10_000
     HF_EXPENSIVE = False
+    transform_fns = [lambda x: x for i in range(N_constr)]
 
 
     # # (2) multimodal system
@@ -101,6 +100,7 @@ def run_egra_problem(acquisition_function_name, problem_iter, ratio):
     # N_constr = len(Fs)
     # Ntest = 10_000
     # HF_EXPENSIVE = False
+    # transform_fns = [lambda x: x for i in range(N_constr)]
 
 
     # # (3) vehicle side impact
@@ -115,6 +115,7 @@ def run_egra_problem(acquisition_function_name, problem_iter, ratio):
     # Nsamp = (Ndim+1)*(Ndim+2)//2 #8 #20  #1000 #
     # Ntest = 10_000
     # HF_EXPENSIVE = False
+    # transform_fns = [lambda x: x for i in range(N_constr)]
 
 
     # # (4) D-dim Rosenbrock
@@ -127,22 +128,61 @@ def run_egra_problem(acquisition_function_name, problem_iter, ratio):
     # N_constr = len(Fs)
     # Ntest = 10_000
     # HF_EXPENSIVE = False
+    # transform_fns = [lambda x: x for i in range(N_constr)]
     
-    # (5) Aircraft lift force
-    Ndim = 3
-    Nsamp = (Ndim+1)*(Ndim+2)//2
-    Ntest = 4000
-    subfolder2 = "GHV_34k_i_CGNS"  #"GHV_300k_i_CGNS"   #
-    out_name2  = "GHV_fgrid_coarse01"  #"GHV02_300k"   #
+    # # (5) Aircraft lift force
+    # Ndim = 3
+    # Nsamp = (Ndim+1)*(Ndim+2)//2
+    # Ntest = 4000
+    # subfolder2 = "GHV_34k_i_CGNS"  #"GHV_300k_i_CGNS"   #
+    # out_name2  = "GHV_fgrid_coarse01"  #"GHV02_300k"   #
 
-    MINIMUM_LIFT = 1e4  #25e6  #N
-    lift_constr = lambda x: fun3d_simulation_lift_force(
-        x, out_name2, subfolder2).flatten() - MINIMUM_LIFT
-    Fs = [lift_constr]
-    lb = np.zeros(Ndim)
-    ub = np.ones(Ndim)
-    N_constr = len(Fs)
-    HF_EXPENSIVE = True
+    # MINIMUM_LIFT = 1e4  #25e6  #N
+    # lift_constr = lambda x: fun3d_simulation_lift_force(
+    #     x, out_name2, subfolder2).flatten() - MINIMUM_LIFT
+    # Fs = [lift_constr]
+    # lb = np.zeros(Ndim)
+    # ub = np.ones(Ndim)
+    # N_constr = len(Fs)
+    # HF_EXPENSIVE = True
+    # transform_fns = [lambda x: x for i in range(N_constr)]
+
+
+    # # (6) Ten bar truss problem
+    # #Fs = [truss1, truss2, truss3, truss4, truss5, truss6, truss7, truss8,
+    # #      truss9, truss10, truss11, truss12, truss13, truss14]
+    # #MAX_ABS_VALS = 4*[2] + 10*[25]  # 4 displacement, 10 stress constraints
+
+    # #Fs = [truss2, truss5, truss6, truss7, truss8,
+    # #      truss9, truss10, truss11, truss12, truss13, truss14]
+    # #MAX_ABS_VALS = 1*[4] + 10*[25]  # 1 displacement, 10 stress constraints
+
+    # #Fs = [truss5, truss6, truss7, truss8, truss9, 
+    # #      truss10, truss11, truss12, truss13, truss14]
+    # #MAX_ABS_VALS = 10*[25]  # 10 stress constraints
+
+    # Fs = [truss5, truss6, truss7, truss8]
+    # MAX_ABS_VALS = 4*[25]  # 4 stress constraints
+
+    # transform_fns = [lambda y: np.abs(y) - max_val for max_val in MAX_ABS_VALS]
+    # Ndim = 10
+    # lb = 0.1*np.ones([Ndim])
+    # ub = 35*np.ones([Ndim])
+    # N_constr = len(Fs)
+    # Nsamp = (Ndim+1)*(Ndim+2)//2 #8 #20  #1000 #
+    # Ntest = 10_000
+    # HF_EXPENSIVE = False  #True  #
+    # emulator_function_lists = N_constr*[[uninformative_nd_lf]]
+
+
+
+
+
+
+
+
+
+
 
     azim_2d = -120 #-150 #-60 # -60 (default) #
     elev_2d = 20 # 30 (default) #
@@ -272,6 +312,7 @@ def run_egra_problem(acquisition_function_name, problem_iter, ratio):
 
     if not HF_EXPENSIVE:
         Ys_test_raw = [Fs[ii](Xs_test_raw[ii]) for ii in range(N_constr)]
+        Ys_test_raw = [transform_fns[ii](Ys_test_raw[ii]) for ii in range(N_constr)]
     else:
         filename_test = f"Y_test_E2NN_{Ntest}_{Ndim}D_samples"
         try:
@@ -338,7 +379,10 @@ def run_egra_problem(acquisition_function_name, problem_iter, ratio):
         # plot actual vs predicted for each constraint
         for c in range(N_constr):
             
-            Y_gpr_test, Sig_gpr_test = predict_gpr(GPR_models[c], Xs_test_raw[c], x_stand_objs[c])
+            Y_gpr_test, Sig_gpr_test = predict_gpr_transform(
+                GPR_models[c], Xs_test_raw[c], x_stand_objs[c],
+                transform_fns[c]
+            )
             Y_test_raw = Ys_test_raw[c]
             gpr_test_nrmse = NRMSE(Y_gpr_test, Y_test_raw)
             # gpr_test_sum_log_likelihood = sum_log_likelihood_norm(Y_test_raw, Y_gpr_test, Sig_gpr_test)
@@ -362,7 +406,7 @@ def run_egra_problem(acquisition_function_name, problem_iter, ratio):
         # get predictions
         Yc_preds = N_constr*[None]
         for c in range(N_constr):
-            Yc_pred, __ = predict_gpr(GPR_models[c], Xs_test_raw[c], x_stand_objs[c])
+            Yc_pred, __ = predict_gpr_transform(GPR_models[c], Xs_test_raw[c], x_stand_objs[c])
             Yc_preds[c] = Yc_pred
         # 
         
@@ -431,12 +475,15 @@ def run_egra_problem(acquisition_function_name, problem_iter, ratio):
         else:
             raise ValueError(f"Unknown acquisition function name: {acquisition_function_name}")
 
-        obj_fn = lambda x : -EFF(x, GPR_models, x_stand_objs)[0]
+        obj_fn = lambda x : -EFF(
+            x, GPR_models, x_stand_objs, transform_fns)[0]
 
         x_opt, f_opt, *__ = global_optimization(obj_fn, lb, ub, Ndim, n_scatter_init = 1_000,  n_local_opts = 10, previous_local_xopt = np.array([]), n_scatter_gauss = n_scatter_gauss)
         x_opt = x_opt.reshape(1, -1) # make x_new 2D
 
-        EFF_opt, c_idx = EFF(x_opt, GPR_models, x_stand_objs)
+        EFF_opt, c_idx = EFF(
+            x_opt, GPR_models, x_stand_objs, transform_fns
+        )
         EFFs.append(float(EFF_opt[0])) # sometimes EFF_opt is a numpy array, sometimes it is a float
         # (probably caused issues with other optimizer, might want to fix underlying issue)
         # (probably an issue of dimensionality)
@@ -444,7 +491,10 @@ def run_egra_problem(acquisition_function_name, problem_iter, ratio):
 
         eff_vals = np.zeros(N_constr)
         for c in range(N_constr):
-            eff_vals[c], __ = EFF(x_opt, [GPR_models[c]], [x_stand_objs[c]])
+            eff_vals[c], __ = EFF(
+                x_opt, [GPR_models[c]], [x_stand_objs[c]], 
+                [transform_fns[c]]
+            )
 
         
 
@@ -597,7 +647,7 @@ def run_egra_problem(acquisition_function_name, problem_iter, ratio):
 
             Yc_preds = N_constr*[None]
             for c in range(N_constr):
-                Yc_pred, __ = predict_gpr(GPR_models[c], Xs_test_raw[c], x_stand_objs[c])
+                Yc_pred, __ = predict_gpr_transform(GPR_models[c], Xs_test_raw[c], x_stand_objs[c])
                 Yc_pred = Yc_pred.reshape(test_plot_shape)
                 Yc_preds[c] = Yc_pred
 
@@ -829,76 +879,15 @@ def run_egra_problem(acquisition_function_name, problem_iter, ratio):
 ################################################################################
 """GAUSSIAN PROCESS MODELS"""
 
-def fit_gpr(X_train_raw, Y_train_raw):
-    """
-
-    """
-
-    ################################################################################
-    """STANDARDIZE TRAINING DATA"""
-
-    # scale data to 0 mean and unit variance using sk-learn
-    from sklearn.preprocessing import StandardScaler
-    x_stand_obj = StandardScaler().fit(X_train_raw) 
-    X_train = x_stand_obj.transform(X_train_raw)
-    # (Y data is scaled internally, so it doesn't need to be changed)
-
-    ################################################################################
-    """FIT GAUSSIAN PROCESS REGRESSION MODEL TO DATA"""
-
-    print("Building GPR model")
-
-    # construct gpr model and train on data
-    from sklearn.gaussian_process import GaussianProcessRegressor
-    from sklearn.gaussian_process.kernels import Matern, RBF
-
-    # # Version 1: default optimizer
-    # GPR = GaussianProcessRegressor( # kernel = Matern()
-    #         kernel=1.0*RBF(1.0), normalize_y=True, alpha=1e-10, optimizer="fmin_l_bfgs_b",
-    #         n_restarts_optimizer=250) #25) #25
-    # GPR.fit(X_train, Y_train_raw)
-
-    # Version 2: default optimizer but with extra objective evaluations
-    callable_opt = lambda obj_func, th0, bounds : scipy.optimize.fmin_l_bfgs_b(obj_func, x0=th0, bounds=bounds, factr=10000000.0, pgtol=1e-05, epsilon=1e-08, maxfun=150_000, maxiter=150_000)[0:2] # default: maxfun=15_000, maxiter=15_000
-    GPR = GaussianProcessRegressor( # kernel = Matern()
-            kernel=1.0*RBF(1.0), normalize_y=True, alpha=1e-10, optimizer=callable_opt,
-            n_restarts_optimizer=250) #32) #25) #
-    GPR.fit(X_train, Y_train_raw)
-
-    # print("kernel theta value: ", np.exp(GPR.kernel_.theta))
-    # print("log_marginal_likelihood_value_: ", GPR.log_marginal_likelihood_value_)
-
-    print("Done building GPR model")
-
-    return(GPR, x_stand_obj)
-
-
-def predict_gpr(gpr_model, X_pred_raw, x_stand_obj):
-    """
-    Outputs of gpr_model.predict() are flat regardless of the input shape
-    """
-    X_pred = x_stand_obj.transform(X_pred_raw)
-    Y_pred_raw, Sig_pred_raw = gpr_model.predict(X_pred, return_std=True)
-    return(Y_pred_raw, Sig_pred_raw)
-
-
-def EI_acquisition(x, GPR_MODEL, x_stand_obj):
-    """
-    Compute Expected Improvement of GPR model
-    """
-    mu, sig = predict_gpr(GPR_MODEL, x, x_stand_obj)
-    f_best = np.min(Y_train_raw)
-    z = (f_best-mu)/sig
-    EI = (f_best-mu)*norm.cdf(z) + sig*norm.pdf(z)
-    return(EI)
-
-
-def EGRA(x, GPR_models, x_stand_objs):
+def EGRA(x, GPR_models, x_stand_objs, transform_fns):
     """ Original Bichon activation function """
     ys = [] #np.zeros(len(GPR_models))
     sigs = [] #np.zeros(len(GPR_models))
-    for c, (GPR_model, x_stand_obj) in enumerate(zip(GPR_models, x_stand_objs)):
-        y_c, sig_c = predict_gpr(GPR_model, x, x_stand_obj)
+    for c, (GPR_model, x_stand_obj, transform_fn) in enumerate(
+            zip(GPR_models, x_stand_objs, transform_fns)
+        ):
+        y_c, sig_c = predict_gpr_transform(
+            GPR_model, x, x_stand_obj, transform_fn)
         y_c = y_c.reshape(-1, 1)
         sig_c = sig_c.reshape(-1, 1)
         ys.append(y_c)
@@ -927,12 +916,14 @@ def EGRA(x, GPR_models, x_stand_objs):
     return(CLS, c_idx)
 
 
-def NU(x, GPR_models, x_stand_objs):
-    """ Negative of U-function """
+def NU2(x, GPR_models, x_stand_objs, transform_fns):
+    """ Negative of U-function squared """
     ys = [] #np.zeros(len(GPR_models))
     sigs = [] #np.zeros(len(GPR_models))
-    for c, (GPR_model, x_stand_obj) in enumerate(zip(GPR_models, x_stand_objs)):
-        y_c, sig_c = predict_gpr(GPR_model, x, x_stand_obj)
+    for c, (GPR_model, x_stand_obj, transform_fn) in enumerate(
+            zip(GPR_models, x_stand_objs, transform_fns)):
+        y_c, sig_c = predict_gpr_transform(
+            GPR_model, x, x_stand_obj, transform_fn)
         y_c = y_c.reshape(-1, 1)
         sig_c = sig_c.reshape(-1, 1)
         ys.append(y_c)
@@ -949,44 +940,21 @@ def NU(x, GPR_models, x_stand_objs):
     eps = np.finfo("float64").eps
     U = np.abs(mu)/(sig+eps)
   
-    return(-U, c_idx)
+    return(-U**2, c_idx)
 
 
-def ALT(x, GPR_models, x_stand_objs):
-    """My alternative acquisition function"""
-    ys = [] #np.zeros(len(GPR_models))
-    sigs = [] #np.zeros(len(GPR_models))
-    for c, (GPR_model, x_stand_obj) in enumerate(zip(GPR_models, x_stand_objs)):
-        y_c, sig_c = predict_gpr(GPR_model, x, x_stand_obj)
-        y_c = y_c.reshape(-1, 1)
-        sig_c = sig_c.reshape(-1, 1)
-        ys.append(y_c)
-        sigs.append(sig_c)
-    
-    ys = np.hstack(ys)
-    sigs = np.hstack(sigs)
-    
-    c_idx = np.argmax(ys, axis=1)
-    pt_idx = np.arange(ys.shape[0])
-    mu = ys[pt_idx,c_idx]
-    sig = sigs[pt_idx,c_idx]
-
-    eps = np.finfo("float64").eps
-
-    const = 1
-    # alt = -(np.abs(mu)+1)/(sig+eps)
-    alt = (sig+eps)/(np.abs(mu)+1)
-    return(alt, c_idx)
 
 
-def EMI(x, GPR_models, x_stand_objs):
+def EMI(x, GPR_models, x_stand_objs, transform_fns):
     """Expected Magnitude of Incorrectness (EMI)"""
     eps = np.finfo("float64").eps
 
     ys = [] #np.zeros(len(GPR_models))
     sigs = [] #np.zeros(len(GPR_models))
-    for c, (GPR_model, x_stand_obj) in enumerate(zip(GPR_models, x_stand_objs)):
-        y_c, sig_c = predict_gpr(GPR_model, x, x_stand_obj)
+    for c, (GPR_model, x_stand_obj, transform_fns) in enumerate(
+            zip(GPR_models, x_stand_objs, transform_fn)):
+        y_c, sig_c = predict_gpr_transform(
+            GPR_model, x, x_stand_obj, transform_fn)
         y_c = y_c.reshape(-1, 1)
         sig_c = sig_c.reshape(-1, 1)
         ys.append(y_c)
@@ -1006,52 +974,77 @@ def EMI(x, GPR_models, x_stand_objs):
     return(emi, c_idx)
 
 
-def EMRI(x, GPR_models, x_stand_objs):
-    """
-    Expected Magnitude of Incorrectness (EMI) 
-    Now includes probability that changing a constraint to be feasible 
-    changes nothing (because other constraints are infeasible)
-    """
-    eps = np.finfo("float64").eps
-
-    ys = [] #np.zeros(len(GPR_models))
-    sigs = [] #np.zeros(len(GPR_models))
-    for c, (GPR_model, x_stand_obj) in enumerate(zip(GPR_models, x_stand_objs)):
-        y_c, sig_c = predict_gpr(GPR_model, x, x_stand_obj)
-        y_c = y_c.reshape(-1, 1)
-        sig_c = sig_c.reshape(-1, 1)
-        ys.append(y_c)
-        sigs.append(sig_c+eps)
-  
-    ys = np.hstack(ys)
-    sigs = np.hstack(sigs)
-  
-    # choose index with highest probability of failure (not closest to failure)
-    p_failure = norm.cdf(ys/sigs)
-    c_idx = np.argmax(p_failure, axis=1)
-
-    pt_idx = np.arange(ys.shape[0])
-    mu = ys[pt_idx,c_idx]
-    sig = sigs[pt_idx,c_idx]
-  
-
-    # Get probabilities that all other constraints are feasible
-    p_feasible = 1-p_failure
-    mask_array = np.full(p_feasible.shape, True)
-    mask_array[pt_idx, c_idx] = False
-    new_shape = (mask_array.shape[0], mask_array.shape[1]-1)
-    p_other_c_feasible = p_feasible[mask_array].reshape(new_shape)
-    p_all_other_c_feasible = np.prod(p_other_c_feasible, axis=1)
-    p_incorrectness_is_relevant = p_all_other_c_feasible
-
-    # Incorrectness has to be relevent if current prediction is feasible
-    pred_feasible_idx = mu<0
-    p_incorrectness_is_relevant[pred_feasible_idx] = 1 
-
-    # calculate EMI
+def EMI(mu, sig):
     emi = -np.abs(mu)*norm.cdf(-np.abs(mu/sig))+sig*norm.pdf(mu/sig)
-    emi = emi * p_incorrectness_is_relevant
-    return(emi, c_idx)
+    return emi
+
+# looks sketchy (looks like weird units of L**2 and L**3 for terms 1 and 2)
+def ranjan_ei(mu, sig, alpha=1.0):
+    u = -mu / sig  # contour at a=0
+    u_plus, u_minus = u + alpha, u - alpha
+    Phi_plus, Phi_minus = norm.cdf(u_plus), norm.cdf(u_minus)
+    phi_plus, phi_minus = norm.pdf(u_plus), norm.pdf(u_minus)
+    delta_Phi = Phi_plus - Phi_minus
+    term1 = (alpha**2 * sig**2 - mu**2) * delta_Phi
+    term2 = 2 * mu * sig**2 * (phi_plus - phi_minus)
+    z2_integral = delta_Phi - u_plus * phi_plus + u_minus * phi_minus
+    term3 = -sig**2 * z2_integral
+    return term1 + term2 + term3
+
+def picheny_heuristic(mu, sig, y_range, alpha = 0.05):
+    # mu: mean - threshold; sig: std dev; y_range: data range; alpha: fraction
+    sig_eps = alpha*y_range  # contour focus width
+    total_var = sig_eps**2 + sig**2
+    weighted_var = sig**2 * np.exp(-0.5 * mu**2 / total_var) / \
+                   np.sqrt(2 * np.pi * total_var)
+    return weighted_var
+
+def lv_h(mu, sig):
+    """Entropy-based learning function from Lv et al. (2015)"""
+    z_plus = 2 - mu/sig
+    z_minus = -2 - mu/sig
+    cdf_diff = norm.cdf(z_plus) - norm.cdf(z_minus)
+    log_term = (np.log(np.sqrt(2*np.pi)*sig) + 0.5) * cdf_diff
+    pdf_term = (sig - mu/2)*norm.pdf(z_plus) + (sig + mu/2)*norm.pdf(z_minus)
+    return np.abs(log_term - pdf_term)
+
+def entropy_cole(mu, sig):   # ECL
+    p_fail = norm.cdf(-mu / sig)
+    p_fail = np.clip(p_fail, 1e-15, 1 - 1e-15)
+    return -p_fail * np.log(p_fail) - (1 - p_fail) * np.log(1 - p_fail)
+
+
+
+
+def chebyshev_pareto_booth(mu, sig, g=0, w=None, sig_log_min=None, 
+                           sig_log_max=None, rho=0.02):
+    H = entropy_bits(mu, sig, g)
+    
+    log_sig = np.log(sig + 1e-6)
+    sig_scaled = (log_sig - sig_log_min) / (sig_log_max - sig_log_min + 1e-10)
+    sig_scaled = np.clip(sig_scaled, 0, 1)
+    
+    if w is None:
+        w = np.random.uniform(0.1, 0.9)
+    
+    chebyshev = np.minimum(w * H, (1 - w) * sig_scaled)
+    augmentation = rho * (w * H + (1 - w) * sig_scaled)
+    
+    return chebyshev + augmentation
+
+def entropy_bits(mu, sig, g=0):
+    z = (g - mu) / np.maximum(sig, 1e-10)
+    p = np.clip(1 - norm.cdf(z), 1e-10, 1 - 1e-10)
+    return (-p * np.log(p) - (1 - p) * np.log(1 - p)) / np.log(2)
+
+# Scaling: compute once per iteration from candidates or grid
+# (for chebyshev pareto)
+def compute_sig_scale(sig_candidates):
+    log_sig = np.log(sig_candidates + 1e-6)
+    return log_sig.min(), log_sig.max()
+
+# Weight: compute once per iteration
+w = np.random.uniform(0.001, 0.999)
 
 
 
@@ -1072,213 +1065,6 @@ def sum_log_likelihood_norm(y_true, y_pred, scale):
     """
     SLL = np.sum(norm.logpdf(y_true, loc=y_pred, scale=scale))
     return(SLL)
-
-############################################################################
-""" OPTIMIZATION USING GAUSSIAN SCATTER"""
-
-
-def minimize_gaussian_scatter(obj_fn, x0, step0, bounds, Nscatter=10_000, ftol=1e-6, xtol=1e-6):# maxfun=15000, maxiter=15000):
-    """
-    Local optimization using Gaussian Scatter method
-    ftol: if all evaluations yield the same value to within ftol, converge (region flat)
-    xtol: if the standard deviation drops to this level, converge (optimum approached)
-    """
-    Ndim = len(x0)
-    stdev = step0
-    y0 = obj_fn(x0)
-
-    pdfs_at_x0 = np.array([])
-
-    # bounds were scaled from [[0, 1],[0, 1], [0, 1], ... ]
-    lb = bounds[:,0]
-    ub = bounds[:,1]
-
-    lb = np.tile(lb, (Nscatter, 1))
-    ub = np.tile(ub, (Nscatter, 1))
-
-    converged = False
-    global global_parallel_acquisitions
-
-
-    while not converged:
-
-        # find optimum
-        x_scatter = rng.normal(loc = x0, scale = stdev/np.sqrt(Ndim), size = (Nscatter, Ndim))
-        low = x_scatter<lb
-        high = x_scatter>ub
-        x_scatter[low] = lb[low]
-        x_scatter[high] = ub[high]
-
-        y_scatter = obj_fn(x_scatter)
-
-        idx = np.argmin(y_scatter)
-        x_opt = x_scatter[idx,:]
-        y_opt = y_scatter[idx]
-
-        # check convergence
-        if stdev < xtol:
-            converged = True
-        if np.max(y_scatter) - np.min(y_scatter) < ftol:
-            converged = True
-
-        global_parallel_acquisitions += 1
-        print("global_parallel_acquisitions: ", global_parallel_acquisitions)
-
-        if obj_fn(x_opt) < obj_fn(x0):
-            PDF_opt = multivariate_normal.pdf(x_opt, x0, stdev/np.sqrt(Ndim)*np.eye(Ndim))
-            stdev = (PDF_opt * Nscatter)**-(1/Ndim) # density-based
-            # # stdev = np.sum((x_opt - x0)**2)**(1/Ndim) # step-based
-            x0 = x_opt
-            y0 = y_opt
-        else:
-            # if no improvement, shrink search area
-            stdev *= 0.5 # halve distance
-            # stdev *= 0.5**(1/Ndim) # halve hypervolume
-
-        x_dist = np.sqrt(np.sum((x0 - 0.75)**2))
-
-    return(x_opt, y_opt)
-
-
-
-def global_optimization(obj_fn, lb, ub, Ndim, n_scatter_init = 100_000,  n_local_opts = 10, previous_local_xopt = np.array([]), n_scatter_gauss = 128):
-    """
-    Meant for optimizing functions that are cheap to evaluate in parallel but difficult with many local minima
-    """
-
-    ############################################################################
-    """Scatter points"""
-    print(f"Scattering {n_scatter_init} points")
-    print("Start LHS")
-    X_scatter = lhs(Ndim, samples=n_scatter_init, criterion="maximin", iterations=10)
-    print("End LHS")
-    X_scatter = (ub-lb)*X_scatter + lb
-    Y_scatter = obj_fn(X_scatter)
-    sort_idx = np.argsort(Y_scatter.flatten())
-
-    Y_scatter = Y_scatter[sort_idx]
-    X_scatter = X_scatter[sort_idx,:]
-
-    from sklearn.preprocessing import MinMaxScaler
-    x_lim = np.vstack([lb, ub])
-    xscale_obj = MinMaxScaler(feature_range=(0, 1)).fit(x_lim)
-    X_scatter_scaled = xscale_obj.transform(X_scatter)
-    print("done scattering points")
-
-    ############################################################################
-    """Select local minima"""
-    print("Selecting local minima")
-    # initial: hypercube exclusion zone side length is 2 times (Volume/Npt)**1/Ndim
-    #          scales up volume by 2**Ndim
-    #  (later try 4 times, scaling up volume by 4**Ndim)
-    # Select top 10 local optima
-
-    # exclusion_dist = 0.5 * Ndim * (1/n_scatter_init)**(1/Ndim) # half length
-    exclusion_dist = Ndim * (1/n_scatter_init)**(1/Ndim) # manhattan exclusion distance (diag len is double this)
-    # exclusion_dist = 2*Ndim * (1/n_scatter_init)**(1/Ndim) # double exclusion distance to allow some margin
-
-    """only check N_check best optima"""
-    # # scale down problem size (scalability)
-    # N_check = 100
-    # X_scatter_scaled = X_scatter_scaled[:Ncheck, :]
-
-    local_optima_x = X_scatter_scaled[0,:].reshape([1,-1])
-    local_optima_y = np.array([Y_scatter[0]])
-    exclusion_points = local_optima_x.copy()
-
-    for ii in range(1, n_scatter_init):
-
-        # check convergence
-        if local_optima_y.size >= n_local_opts:
-            break
-
-        x_check = X_scatter_scaled[ii,:]
-        manhattan_dists = np.sum(np.abs(x_check - exclusion_points), axis = 1)
-        if np.all(manhattan_dists > exclusion_dist):
-            local_optima_x = np.vstack([local_optima_x, x_check])
-            local_optima_y = np.vstack([local_optima_y, Y_scatter[ii]])
-        exclusion_points = np.vstack([exclusion_points, x_check])
-
-    local_optima_x_init = local_optima_x.copy()
-    local_optima_y_init = local_optima_y.copy()
-
-    """ check all Nscatter points, but discard more quickly """
-    # Track local optimas and exclusion hyperspheres around them. Hypersphere radius
-    # is distance to furthest point discarded by hypershphere, plus some exclusion
-    # distance (either n_scatter_init**(-1/Ndim) or double that). Each scatter point
-    # is checked against all local optima hyperspheres, and discarded by the nearest
-    # if it falls within any.
-
-    """combine local optimas found using both scalable methods"""
-    # use the "unique points" thing with a tighter tolerance (1e-9 or something)
-
-    print("Done selecting local minima")
-
-    ############################################################################
-    """Perform optimization to improve local minima"""
-
-    # # option 1: L-BFGS-B
-    #
-    # # bounds = np.hstack([lb.reshape(-1,1), ub.reshape(-1, 1)])
-    # print("np.zeros([lb.size, 1]): ", np.zeros([lb.size, 1]))
-    # print("np.ones([ub.size, 1]): ", np.ones([ub.size, 1]))
-    # bounds = np.hstack([np.zeros([lb.size, 1]), np.ones([ub.size, 1])])
-    # # obj_fn_scaled = lambda x : obj_fn(xscale_obj.inverse_transform(x))
-    # obj_fn_scaled = lambda x : obj_fn(xscale_obj.inverse_transform(x.reshape([-1, Ndim])))
-    #
-    # for ii in range(local_optima_y.size):
-    #     x0 = local_optima_x[ii,:]
-    #     # x0 = x0.reshape((1, -1))
-    #     print("x0: ", x0)
-    #     y0 = local_optima_y[ii]
-    #     res = minimize(obj_fn_scaled, x0 = x0, bounds = bounds, method="L-BFGS-B", options={"maxcor": 2*Ndim, "ftol": 1e-6, "eps": 1e-03, "maxfun": 15000, "maxiter": 15000}) # "ftol": 1e-6, "eps": 1e-06
-    #     # res = minimize(obj_fn_scaled, x0 = x0, bounds = bounds, method="SLSQP", options={"ftol": 1e-7, "eps": 1e-3}) # "ftol": 1e-7, "eps": 1e-7
-    #
-    #     # update with the refined local optimum, but only if it is an improvement
-    #     if res.fun < y0:
-    #         local_optima_x[ii,:] = res.x
-    #         local_optima_y[ii] = res.fun
-    #         print("Optimum improved for local optimum "+str(ii+1)+" of "+str(local_optima_y.size))
-    #     else:
-    #         local_optima_x[ii,:] = x0
-    #         local_optima_y[ii] = y0
-    #         print("Optimation failed to improve for local optimum "+str(ii+1)+" of "+str(local_optima_y.size))
-
-
-    # option 2: Gaussian scatter (must choose standard deviation) [based off of local sample density from last iter]
-    # standard deviation = stacked spacing
-    obj_fn_scaled = lambda x : obj_fn(xscale_obj.inverse_transform(x.reshape([-1, Ndim])))
-    bounds = np.hstack([np.zeros([lb.size, 1]), np.ones([ub.size, 1])])
-    step0 = n_local_opts**-(1/Ndim) # n_scatter_init**-(1/Ndim)
-    for ii in range(local_optima_y.size):
-        # in case only a single local optima found, change to 2D
-        if len(local_optima_x.shape)==1:
-            local_optima_x = local_optima_x.reshape([1,-1])
-        x0 = local_optima_x[ii,:]
-
-        # gaussian scatter
-        [x_opt, y_opt] = minimize_gaussian_scatter(obj_fn_scaled, x0, step0, bounds, Nscatter = n_scatter_gauss, ftol = 1e-6, xtol = 1e-4) #, ftol = 1e-6, xtol = 1e-5)
-
-        local_optima_x[ii,:] = x_opt
-        local_optima_y[ii] = y_opt
-
-    ############################################################################
-    """Select final optimum"""
-
-    x_opts = xscale_obj.inverse_transform(local_optima_x)
-    y_opts = local_optima_y
-
-    idx = np.argmin(y_opts)
-    x_opt = x_opts[idx, :]
-    y_opt = y_opts[idx]
-
-    # de-scale
-    exclusion_points = xscale_obj.inverse_transform(exclusion_points)
-    local_optima_x_init = xscale_obj.inverse_transform(local_optima_x_init)
-
-    return(x_opt, y_opt, x_opts, y_opts, exclusion_points, X_scatter, Y_scatter, local_optima_x_init, local_optima_y_init)
-
-
 
 
 ################################################################################
@@ -1417,6 +1203,115 @@ def constr10(x):
     return vehicle_side_impact(x, 9)
 
 
+class TrussProblem:
+    def __init__(self):
+        from ten_bar_truss import TenBarTrussFEA
+        self.solver = TenBarTrussFEA()
+    def get_results(self, cs_areas):
+        """
+        results = {
+            "displacements": displacements,
+            "stresses": stresses,
+            "forces": forces,
+            "mass": mass,
+            "max_displacement": max_displacement,
+            "max_stress": max_stress,
+            "force_vector": force_vector
+        }
+
+        """
+        results = self.solver.solve(cs_areas)
+        # 12 displacements total, but last 4 are locked
+        displacements = results["displacements"].detach().cpu().numpy().flatten()
+        displacements = displacements[:8]
+        disp_y = displacements[np.array([1,3,5,7])]
+        # 10 stresses total
+        stresses = results["stresses"].detach().cpu().numpy().flatten()
+        
+        # constraints
+        constrained_values = np.concatenate([disp_y, stresses])
+        return constrained_values
+    def extract_results(self, X, idx):
+        """ Get results """
+        X = np.atleast_2d(X)
+        ndat = X.shape[0]
+        Y = np.zeros([ndat, 1])
+        for i in range(ndat):
+            x = X[i,:]
+            constrained_values = self.get_results(x)
+            Y[i] = constrained_values[idx]
+        return Y.flatten()
+
+
+# def truss1(x):
+#     """ Node 1 y displacement """
+#     truss = TrussProblem()
+#     return truss.extract_results(x, 0)
+
+def truss2(x):
+    """ Node 2 y displacement """
+    truss = TrussProblem()
+    return truss.extract_results(x, 1)
+
+# def truss3(x):
+#     """ Node 3 y displacement """
+#     truss = TrussProblem()
+#     return truss.extract_results(x, 2)
+# 
+# def truss4(x):
+#     """ Node 4 y displacement """
+#     truss = TrussProblem()
+#     return truss.extract_results(x, 3)
+
+def truss5(x):
+    """ Element 1 stress """
+    truss = TrussProblem()
+    return truss.extract_results(x, 4)
+
+def truss6(x):
+    """ Element 2 stress """
+    truss = TrussProblem()
+    return truss.extract_results(x, 5)
+
+def truss7(x):
+    """ Element 3 stress """
+    truss = TrussProblem()
+    return truss.extract_results(x, 6)
+
+def truss8(x):
+    """ Element 4 stress """
+    truss = TrussProblem()
+    return truss.extract_results(x, 7)
+
+def truss9(x):
+    """ Element 5 stress """
+    truss = TrussProblem()
+    return truss.extract_results(x, 8)
+
+def truss10 (x):
+    """ Element 6 stress """
+    truss = TrussProblem()
+    return truss.extract_results(x, 9)
+
+def truss11 (x):
+    """ Element 7 stress """
+    truss = TrussProblem()
+    return truss.extract_results(x, 10)
+
+def truss12 (x):
+    """ Element 8 stress """
+    truss = TrussProblem()
+    return truss.extract_results(x, 11)
+
+def truss13 (x):
+    """ Element 9 stress """
+    truss = TrussProblem()
+    return truss.extract_results(x, 12)
+
+def truss14 (x):
+    """ Element 10 stress """
+    truss = TrussProblem()
+    return truss.extract_results(x, 13)
 
 
 
