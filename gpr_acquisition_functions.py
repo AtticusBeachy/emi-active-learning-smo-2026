@@ -170,6 +170,64 @@ def lv_h_core(mu, sig):
     return np.abs(log_term - pdf_term)
 
 
+def straddle_core(mu, sig, z=1.96):
+    """
+    Straddle acquisition function.
+
+    Measures the width of the confidence interval that straddles zero.
+    Higher values indicate points likely near the constraint boundary.
+
+    Args:
+        mu: (N,) mean predictions
+        sig: (N,) standard deviation predictions
+        z: z-score for confidence interval (default 1.96 for 95%)
+
+    Returns:
+        (N,) acquisition values
+    """
+    return z * sig - np.abs(mu)
+
+
+def entropy_times_variance_core(mu, sig):
+    """
+    Entropy of misclassification times variance.
+
+    Combines classification uncertainty (entropy) with prediction
+    uncertainty (variance) for balanced exploration.
+
+    Args:
+        mu: (N,) mean predictions
+        sig: (N,) standard deviation predictions
+
+    Returns:
+        (N,) acquisition values
+    """
+    # Entropy of misclassification
+    p_fail = norm.cdf(-mu / sig)
+    p_fail = np.clip(p_fail, 1e-15, 1 - 1e-15)
+    entropy = -p_fail * np.log(p_fail) - (1 - p_fail) * np.log(1 - p_fail)
+    return entropy * sig**2
+
+
+def prob_misclass_times_sig_core(mu, sig):
+    """
+    Probability of misclassification times standard deviation.
+
+    Weights misclassification probability by uncertainty, encouraging
+    sampling where both classification is uncertain and predictions vary.
+
+    Args:
+        mu: (N,) mean predictions
+        sig: (N,) standard deviation predictions
+
+    Returns:
+        (N,) acquisition values
+    """
+    eps = np.finfo("float64").eps
+    prob_misclass = norm.cdf(-np.abs(mu) / (sig + eps))
+    return prob_misclass * sig
+
+
 def entropy_bits(mu, sig, g=0):
     """Binary entropy in bits for threshold g."""
     z = (g - mu) / np.maximum(sig, 1e-10)
@@ -249,7 +307,7 @@ def select_constraint_argmax_prob(ys, sigs):
 # Factory Function
 # =============================================================================
 
-def create_acquisition_fn(name, y_train, sig_candidates=None):
+def create_acquisition_fn(name, y_train=None, sig_candidates=None):
     """
     Create acquisition function with precomputed parameters.
 
@@ -259,55 +317,58 @@ def create_acquisition_fn(name, y_train, sig_candidates=None):
 
     Args:
         name: acquisition function identifier
-            - "EGRA": Bichon's Expected Feasibility Function
-            - "EMI": Expected Magnitude of Incorrectness
+            - "EGRA" / "GPR-EGRA": Bichon's Expected Feasibility Function
+            - "EMI" / "GPR-EMI": Expected Magnitude of Incorrectness
             - "U": Negative U-function squared
             - "ranjan": Ranjan's expected improvement
-            - "picheny": Picheny's weighted variance
+            - "picheny": Picheny's weighted variance (requires y_train)
             - "entropy": Entropy of misclassification
             - "lv_h": Lv entropy-based function
+            - "straddle": 1.96*sig - |mu|
+            - "entropy_times_variance": entropy * sig^2
+            - "prob_misclass_times_sig": P(misclass) * sig
             - "chebyshev_pareto": Chebyshev Pareto scalarization
-        y_train: training Y values (for computing y_range)
+        y_train: training Y values (for computing y_range, needed for picheny)
         sig_candidates: candidate sigma values (for chebyshev sig bounds)
 
     Returns:
         fn: callable (mu, sig) -> acquisition_value
-        tol_scale: convergence tolerance scale factor
-            - Positive values are multiplied by data_range
-            - Negative values are used as absolute thresholds
     """
-    y_range = np.max(y_train) - np.min(y_train) if len(y_train) > 0 else 1.0
+    y_range = 1.0
+    if y_train is not None and len(y_train) > 0:
+        y_range = np.max(y_train) - np.min(y_train)
 
-    if name == "EGRA" or name == "GPR-EGRA":
-        tol_scale = 1e-5
+    if name in ("EGRA", "GPR-EGRA"):
         fn = lambda mu, sig: egra_core(mu, sig)
 
-    elif name == "EMI" or name == "GPR-EMI":
-        tol_scale = 1e-6
+    elif name in ("EMI", "GPR-EMI"):
         fn = lambda mu, sig: emi_core(mu, sig)
 
     elif name == "U":
-        tol_scale = -2  # absolute threshold
         fn = lambda mu, sig: negative_u_squared_core(mu, sig)
 
     elif name == "ranjan":
-        tol_scale = 1e-5
         fn = lambda mu, sig: ranjan_ei_core(mu, sig)
 
     elif name == "picheny":
-        tol_scale = 1e-6
         fn = lambda mu, sig: picheny_core(mu, sig, y_range)
 
     elif name == "entropy":
-        tol_scale = 1e-6
         fn = lambda mu, sig: entropy_misclass_core(mu, sig)
 
     elif name == "lv_h":
-        tol_scale = 1e-6
         fn = lambda mu, sig: lv_h_core(mu, sig)
 
+    elif name == "straddle":
+        fn = lambda mu, sig: straddle_core(mu, sig)
+
+    elif name == "entropy_times_variance":
+        fn = lambda mu, sig: entropy_times_variance_core(mu, sig)
+
+    elif name == "prob_misclass_times_sig":
+        fn = lambda mu, sig: prob_misclass_times_sig_core(mu, sig)
+
     elif name == "chebyshev_pareto":
-        tol_scale = 1e-6
         w = np.random.uniform(0.001, 0.999)
         if sig_candidates is None:
             sig_log_min, sig_log_max = -10, 10  # fallback bounds
@@ -318,7 +379,7 @@ def create_acquisition_fn(name, y_train, sig_candidates=None):
     else:
         raise ValueError(f"Unknown acquisition function: {name}")
 
-    return fn, tol_scale
+    return fn
 
 
 # =============================================================================

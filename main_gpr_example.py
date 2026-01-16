@@ -20,7 +20,11 @@ from predict_gpr_transform import predict_gpr_transform
 from global_optimization import global_optimization
 from evaluate_convergence_straddle import evaluate_convergence_straddle
 from example_problems import get_problem
-from gpr_acquisition_functions import EGRA, EMI, create_acquisition_fn
+from gpr_acquisition_functions import (
+    create_acquisition_fn,
+    select_constraint_argmax_mean,
+    select_constraint_argmax_prob,
+)
 from gpr_metrics import nrmse, classification_metrics, compute_feasibility
 
 rng = default_rng()
@@ -35,14 +39,68 @@ mpl.rc("ytick", labelsize=12)
 # Configuration
 # =============================================================================
 
-CONFIG = {
-    "problem": "rosenbrock_2d",
-    "acquisition_functions": ["GPR-EGRA", "GPR-EMI"],
-    "problem_iters": list(range(1, 17)),
-    "ratios": [np.inf, 4.0],
+# What to run
+EXPERIMENTS = {
+    "problems": ["rosenbrock_2d"],
+    "acquisition_functions": [
+        "GPR-EGRA", 
+        "GPR-EMI", 
+        "U", 
+        "ranjan", 
+        "picheny",
+        "entropy",
+        "lv_h",
+        "straddle",
+        "entropy_times_variance",
+        "prob_misclass_times_sig",
+        "chebyshev_pareto",
+    ],
+    "problem_iters": [1, 2],   #list(range(1, 17)),   #
+}
+
+# Algorithm parameters (shared across all experiments)
+ALGORITHM_CONFIG = {
     "n_scatter_gauss": 128,
     "max_steps": 300,
-    "steps_to_converge": 3,
+    "straddle_tolerance": 0.01,  # convergence threshold for straddle/rare ratio
+    "steps_to_converge": 3,     # require N consecutive converged steps before stopping
+}
+
+# Per-acquisition-function settings
+# - constraint_selector: how to choose the primary constraint to sample
+#     "argmax_mean" = highest mean (closest to boundary)
+#     "argmax_prob" = highest failure probability (mean/sig)
+# - min_acquisition_fraction: also sample other constraints whose acquisition
+#     value is >= this fraction of the primary constraint's value
+
+egra_acquis_settings = {
+    "constraint_selector": "argmax_mean",
+    "min_acquisition_fraction": 0.0001,
+}
+
+common_acquis_settings = {
+    "constraint_selector": "argmax_prob",
+    "min_acquisition_fraction": 0.25,
+}
+
+ACQUISITION_SETTINGS = {
+    "GPR-EGRA": {
+        "constraint_selector": "argmax_mean",
+        "min_acquisition_fraction": 0.0001,
+    },
+    "GPR-EMI": {
+        "constraint_selector": "argmax_prob",
+        "min_acquisition_fraction": 0.25,
+    },
+    "U": common_acquis_settings,
+    "ranjan":  common_acquis_settings,
+    "picheny": common_acquis_settings,
+    "entropy": common_acquis_settings,
+    "lv_h": common_acquis_settings,
+    "straddle": common_acquis_settings,
+    "entropy_times_variance": common_acquis_settings,
+    "prob_misclass_times_sig": common_acquis_settings,
+    "chebyshev_pareto": common_acquis_settings,
 }
 
 
@@ -71,7 +129,7 @@ def load_or_generate_training_data(Ndim, Nsamp, problem_iter):
 
 
 def load_or_generate_test_data(problem):
-    """Generate or load test points"""
+    """Generate or load test points."""
     Ndim = problem.Ndim
     Ntest = problem.Ntest
     lb, ub = problem.lb, problem.ub
@@ -127,51 +185,18 @@ def evaluate_test_data(problem, X_test_raw):
 
 
 # =============================================================================
-# Model Training and Prediction
-# =============================================================================
-
-def train_models(Xs_train_raw, Ys_train_raw, N_constr):
-    """Fit GPR models for each constraint."""
-    GPR_models = [None] * N_constr
-    x_stand_objs = [None] * N_constr
-
-    for c in range(N_constr):
-        if len(Ys_train_raw[c]) > 0:
-            GPR_models[c], x_stand_objs[c] = fit_gpr(
-                Xs_train_raw[c], Ys_train_raw[c])
-
-    return GPR_models, x_stand_objs
-
-
-def predict_all_constraints(x, GPR_models, x_stand_objs, transform_fns):
-    """Get predictions for all constraints at points x."""
-    N_constr = len(GPR_models)
-    ys, sigs = [], []
-
-    for c in range(N_constr):
-        y_c, sig_c = predict_gpr_transform(
-            GPR_models[c], x, x_stand_objs[c], transform_fns[c])
-        ys.append(y_c.reshape(-1, 1))
-        sigs.append(sig_c.reshape(-1, 1))
-
-    return np.hstack(ys), np.hstack(sigs)
-
-
-# =============================================================================
 # Metrics Computation
 # =============================================================================
 
 def compute_all_metrics(GPR_models, x_stand_objs, transform_fns,
                         Xs_test_raw, Ys_test_raw, N_constr):
     """Compute classification metrics for feasibility prediction."""
-    # Get predictions for each constraint
     Yc_preds = []
     for c in range(N_constr):
         Yc_pred, _ = predict_gpr_transform(
             GPR_models[c], Xs_test_raw[c], x_stand_objs[c])
         Yc_preds.append(Yc_pred)
 
-    # Compute feasibility
     Y_true_feasible = compute_feasibility(Ys_test_raw)
     Y_pred_feasible = compute_feasibility(Yc_preds)
 
@@ -189,7 +214,7 @@ def plot_actual_vs_predicted(Y_test, Y_pred, Sig_pred, folder, c, step):
     fig, ax = plt.subplots(figsize=(6.4, 4.8))
     ax.errorbar(Y_test.flatten(), Y_pred.flatten(), yerr=2*Sig_pred.flatten(),
                 fmt="none", color="g", capsize=4, elinewidth=0.5, alpha=0.2,
-                label="$\pm 2\sigma$ error bars", zorder=1)
+                label="$\\pm 2\\sigma$ error bars", zorder=1)
     ax.scatter(Y_test, Y_pred, c="b", marker=".", label="test predictions", zorder=2)
     ax.plot(Y_test, Y_test, "k-", linewidth=1, label="true", zorder=3)
     ax.set_title(f"GPR fit (Test NRMSE={test_nrmse:.4f})")
@@ -295,6 +320,7 @@ def plot_history(data, folder, acq_name):
     iters = data["iters"]
     EFFs = data["EFFs"]
     total_samples = data["total_samples"]
+    straddle_ratios = data["straddle_ratios"]
     Precisions = data["Precisions"]
     Recalls = data["Recalls"]
     F1_scores = data["F1_scores"]
@@ -313,6 +339,17 @@ def plot_history(data, folder, acq_name):
         suffix = " log" if log_scale else ""
         plt.savefig(f"{folder}/History {acq_name}{suffix}.png")
         plt.close(fig)
+
+    # Straddle ratio history
+    fig, ax = plt.subplots(figsize=(6.4, 4.8))
+    ax.plot(iters, straddle_ratios, "b.-", linewidth=2, label="straddle/rare")
+    ax.set_title("Straddle ratio history")
+    ax.set_xlabel("iteration")
+    ax.set_ylabel("straddle/rare ratio")
+    ax.legend(loc="upper right")
+    plt.yscale("log")
+    plt.savefig(f"{folder}/History straddle ratio.png")
+    plt.close(fig)
 
     # Classification metrics
     metrics_to_plot = [
@@ -333,10 +370,96 @@ def plot_history(data, folder, acq_name):
 
 
 # =============================================================================
+# Acquisition Computation
+# =============================================================================
+
+def compute_acquisition(x, GPR_models, x_stand_objs, transform_fns,
+                        acq_fn, constraint_selector):
+    """
+    Compute acquisition value using factory-created acquisition function.
+
+    Predicts all constraints, selects the worst constraint per point using
+    the provided selector, then computes acquisition values.
+
+    Args:
+        x: (N, D) input points
+        GPR_models: list of fitted GPR models
+        x_stand_objs: list of StandardScaler objects
+        transform_fns: list of output transform functions
+        acq_fn: callable (mu, sig) -> acquisition_value (from create_acquisition_fn)
+        constraint_selector: callable (mus, sigs) -> constraint_indices
+
+    Returns:
+        acq_values: (N,) acquisition values
+        c_idx: (N,) selected constraint indices
+    """
+    x = np.atleast_2d(x)
+    N = x.shape[0]
+    N_constr = len(GPR_models)
+    eps = np.finfo("float64").eps
+
+    mus = np.zeros((N, N_constr))
+    sigs = np.zeros((N, N_constr))
+
+    for c in range(N_constr):
+        mu_c, sig_c = predict_gpr_transform(
+            GPR_models[c], x, x_stand_objs[c], transform_fns[c])
+        mus[:, c] = mu_c.flatten()
+        sigs[:, c] = sig_c.flatten() + eps
+
+    c_idx = constraint_selector(mus, sigs)
+    pt_idx = np.arange(N)
+    mu = mus[pt_idx, c_idx]
+    sig = sigs[pt_idx, c_idx]
+
+    return acq_fn(mu, sig), c_idx
+
+
+# =============================================================================
+# Batch Selection
+# =============================================================================
+
+def select_constraints_to_sample(acquisition_values, primary_constraint, min_fraction):
+    """
+    Select which constraints to sample based on acquisition values.
+
+    The primary constraint (selected by constraint_selector) is always sampled.
+    Other constraints are also sampled if their acquisition value is within
+    min_fraction of the primary constraint's value.
+
+    Args:
+        acquisition_values: (N_constr,) acquisition value for each constraint
+        primary_constraint: index of the primary constraint (always sampled)
+        min_fraction: threshold fraction - also sample constraints with
+                      acquisition >= primary_value * min_fraction
+
+    Returns:
+        List of constraint indices to sample (always includes primary_constraint)
+
+    Example:
+        If acquisition_values = [0.8, 0.3, 0.1], primary_constraint = 0,
+        and min_fraction = 0.25:
+        - Primary value is 0.8, threshold is 0.8 * 0.25 = 0.2
+        - Constraint 0 (primary, always included)
+        - Constraint 1 (0.3 >= 0.2, included)
+        - Constraint 2 (0.1 < 0.2, not included)
+        - Returns [0, 1]
+    """
+    primary_value = acquisition_values[primary_constraint]
+    threshold = primary_value * min_fraction
+    selected = [primary_constraint]  # always include primary
+    for c, val in enumerate(acquisition_values):
+        if c != primary_constraint and val >= threshold:
+            selected.append(c)
+    return sorted(selected)
+
+
+# =============================================================================
 # Main Adaptive Sampling Loop
 # =============================================================================
 
-def run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter, ratio, config):
+def run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter,
+                          algorithm_config, acquisition_settings):
     """Run adaptive sampling experiment."""
 
     # Load problem configuration
@@ -369,35 +492,35 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter, ratio
     GPR_models = [None] * N_constr
     x_stand_objs = [None] * N_constr
 
-    # Convergence tracking
-    if acquisition_fn_name == "U":
-        EFF_tol = -2
-    elif "EGRA" in acquisition_fn_name:
-        EFF_tol = 1e-5
-    else:
-        EFF_tol = 1e-6
+    # Algorithm parameters
+    MAX_STEP = algorithm_config.get("max_steps", 300)
+    straddle_tolerance = algorithm_config.get("straddle_tolerance", 0.1)
+    steps_to_converge = algorithm_config.get("steps_to_converge", 3)
+    n_scatter_gauss = algorithm_config.get("n_scatter_gauss", 128)
 
-    MAX_STEP = config.get("max_steps", 300)
-    STEPS_TO_CONVERGE = config.get("steps_to_converge", 3)
-    n_scatter_gauss = config.get("n_scatter_gauss", 128)
+    # Per-acquisition-function parameters
+    min_acquisition_fraction = acquisition_settings.get("min_acquisition_fraction", 0.25)
 
     N_STEP = 1
-    converged_steps = 0
+    consecutive_converged_steps = 0
 
     # History storage
-    EFFs, Precisions, Recalls, F1_scores, MCCs, total_samples = [], [], [], [], [], []
+    EFFs = []
+    straddle_ratios = []
+    Precisions, Recalls, F1_scores, MCCs, total_samples = [], [], [], [], []
 
-    # Select acquisition function wrapper
-    if acquisition_fn_name == "GPR-EGRA" or acquisition_fn_name == "EGRA":
-        EFF = EGRA
-    elif acquisition_fn_name == "GPR-EMI" or acquisition_fn_name == "EMI":
-        EFF = EMI
+    # Create acquisition function and constraint selector
+    acq_fn = create_acquisition_fn(acquisition_fn_name)
+
+    selector_name = acquisition_settings.get("constraint_selector", "argmax_prob")
+    if selector_name == "argmax_mean":
+        constraint_selector = select_constraint_argmax_mean
     else:
-        raise ValueError(f"Unknown acquisition function: {acquisition_fn_name}")
+        constraint_selector = select_constraint_argmax_prob
 
-    adaptive_sampling_converged = False
+    fully_converged = False
 
-    while not adaptive_sampling_converged:
+    while not fully_converged and N_STEP <= MAX_STEP:
 
         # Evaluate new points and update models
         for c in range(N_constr):
@@ -415,7 +538,7 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter, ratio
             plot_actual_vs_predicted(Ys_test_raw[c], Y_gpr_test, Sig_gpr_test,
                                      folder_name, c, N_STEP)
 
-        # Compute metrics
+        # Compute classification metrics
         metrics, Yc_preds = compute_all_metrics(
             GPR_models, x_stand_objs, transform_fns,
             Xs_test_raw_list, Ys_test_raw, N_constr)
@@ -428,10 +551,47 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter, ratio
         Nsamps = [Ys_train_raw[c].size for c in range(N_constr)]
         total_samples.append(int(np.sum(Nsamps)))
 
+        # Check convergence using straddle volume
+        print(f"Step {N_STEP}: Checking convergence...")
+        step_converged, n_conv_samples, bounds = evaluate_convergence_straddle(
+            GPR_models, x_stand_objs, transform_fns,
+            lb, ub, straddle_tolerance)
+        lower, upper, point = bounds
+        straddle_ratios.append(point)
+
+        # Track consecutive converged steps
+        if step_converged:
+            consecutive_converged_steps += 1
+        else:
+            consecutive_converged_steps = 0
+
+        fully_converged = consecutive_converged_steps >= steps_to_converge
+
+        print(f"  Straddle ratio: {point:.4f} (bounds: [{lower:.4f}, {upper:.4f}]), "
+              f"tolerance: {straddle_tolerance}")
+        print(f"  Converged this step: {step_converged}, "
+              f"consecutive: {consecutive_converged_steps}/{steps_to_converge}")
+
+        if fully_converged:
+            print(f"Fully converged at step {N_STEP} "
+                  f"({steps_to_converge} consecutive steps below tolerance)!")
+            # Still do one more acquisition optimization to record final EFF
+            obj_fn = lambda x: -compute_acquisition(
+                x, GPR_models, x_stand_objs, transform_fns, acq_fn, constraint_selector)[0]
+            x_opt, f_opt, *_ = global_optimization(
+                obj_fn, lb, ub, Ndim,
+                n_scatter_init=1_000, n_local_opts=10,
+                previous_local_xopt=np.array([]), n_scatter_gauss=n_scatter_gauss)
+            x_opt = x_opt.reshape(1, -1)
+            EFF_opt, c_idx = compute_acquisition(
+                x_opt, GPR_models, x_stand_objs, transform_fns, acq_fn, constraint_selector)
+            EFFs.append(float(EFF_opt[0]))
+            break
+
         # Optimize acquisition function
         print("Beginning acquisition optimization")
-
-        obj_fn = lambda x: -EFF(x, GPR_models, x_stand_objs, transform_fns)[0]
+        obj_fn = lambda x: -compute_acquisition(
+            x, GPR_models, x_stand_objs, transform_fns, acq_fn, constraint_selector)[0]
 
         x_opt, f_opt, *_ = global_optimization(
             obj_fn, lb, ub, Ndim,
@@ -439,14 +599,9 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter, ratio
             previous_local_xopt=np.array([]), n_scatter_gauss=n_scatter_gauss)
         x_opt = x_opt.reshape(1, -1)
 
-        EFF_opt, c_idx = EFF(x_opt, GPR_models, x_stand_objs, transform_fns)
+        EFF_opt, c_idx = compute_acquisition(
+            x_opt, GPR_models, x_stand_objs, transform_fns, acq_fn, constraint_selector)
         EFFs.append(float(EFF_opt[0]))
-
-        # Compute per-constraint acquisition values
-        eff_vals = np.zeros(N_constr)
-        for c in range(N_constr):
-            eff_vals[c], _ = EFF(x_opt, [GPR_models[c]], [x_stand_objs[c]],
-                                 [transform_fns[c]])
 
         # Plot acquisition (2D only)
         if Ndim == 2:
@@ -455,57 +610,56 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter, ratio
                                 X_train_raw, folder_name, N_STEP, acquisition_fn_name)
 
         # Save iteration data
+        with open(f"{folder_name}/sample_data_step_{N_STEP}.txt", "w") as f:
+            f.write(f"step: {N_STEP}\n")
+            f.write(f"EFF_opt: {EFF_opt[0]}\n")
+            f.write(f"straddle_ratio: {point}\n")
+            f.write(f"straddle_bounds: [{lower}, {upper}]\n")
+            f.write(f"total_samples: {total_samples[-1]}\n")
+            f.write(f"Precision: {Precisions[-1]}\n")
+            f.write(f"Recall: {Recalls[-1]}\n")
+            f.write(f"F1: {F1_scores[-1]}\n")
+            f.write(f"MCC: {MCCs[-1]}\n")
+
+        # Compute acquisition value for each constraint at optimal point
+        # Primary constraint (c_idx) is always sampled; others are sampled if
+        # their acquisition value is within min_acquisition_fraction of primary
+        constraint_acq_values = []
         for c in range(N_constr):
-            with open(f"{folder_name}/sample data step {N_STEP} constr{c}.txt", "w") as f:
-                f.write(f"EFFs: {EFFs}\n")
-                f.write(f"Precisions: {Precisions}\n")
-                f.write(f"Recalls: {Recalls}\n")
-                f.write(f"F1_scores: {F1_scores}\n")
-                f.write(f"MCCs: {MCCs}\n")
-                f.write(f"total_samples: {total_samples}\n")
+            mu_c, sig_c = predict_gpr_transform(
+                GPR_models[c], x_opt, x_stand_objs[c], transform_fns[c])
+            acq_c = acq_fn(mu_c.flatten(), sig_c.flatten())[0]
+            constraint_acq_values.append(acq_c)
 
-        # Check convergence
-        c_idx = int(c_idx[0])
-        if acquisition_fn_name == "U":
-            data_range = 1
-        else:
-            data_range = np.max(Ys_train_raw[c_idx]) - np.min(Ys_train_raw[c_idx])
+        primary_constraint = int(c_idx[0])  # c_idx is from compute_acquisition
+        constraints_to_sample = select_constraints_to_sample(
+            constraint_acq_values, primary_constraint, min_acquisition_fraction)
 
-        with open(f"{folder_name}/sample data step {N_STEP} constr{c}.txt", "a") as f:
-            f.write(f"data_range: {data_range}\n")
-
-        if EFF_opt < EFF_tol * data_range:
-            converged_steps += 1
-        else:
-            converged_steps = 0
-
-        if converged_steps >= STEPS_TO_CONVERGE or N_STEP >= MAX_STEP:
-            adaptive_sampling_converged = True
-        else:
-            N_STEP += 1
-
-        # Select new points for each constraint
-        for c, eff_val in enumerate(eff_vals):
-            c_data_range = np.max(Ys_train_raw[c]) - np.min(Ys_train_raw[c])
-            if eff_val < EFF_tol * c_data_range or ratio * eff_val < EFF_opt:
-                new_X[c] = np.array([])
-            else:
+        # Add new sample only to selected constraints
+        for c in range(N_constr):
+            if c in constraints_to_sample:
                 new_X[c] = x_opt
+            else:
+                new_X[c] = np.zeros((0, Ndim))  # empty array
+
+        print(f"  Sampling constraints: {constraints_to_sample} "
+              f"(acquisition values: {[f'{v:.4f}' for v in constraint_acq_values]})")
 
         # Plot constraints (2D only)
         if Ndim == 2:
-            # Warm-start matplotlib spine removal
             fig = plt.figure()
             plt.close(fig)
-
             plot_constraints_2d(X_test_raw, test_plot_shape, Ys_test_raw, Yc_preds,
                                 Xs_train_raw, new_X, lb, ub, folder_name, N_STEP, N_constr)
+
+        N_STEP += 1
 
     # Save final results
     data = {
         "EFFs": np.array(EFFs),
         "iters": np.arange(1, len(EFFs) + 1),
         "total_samples": np.array(total_samples),
+        "straddle_ratios": np.array(straddle_ratios),
         "Precisions": np.array(Precisions),
         "Recalls": np.array(Recalls),
         "F1_scores": np.array(F1_scores),
@@ -527,16 +681,15 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter, ratio
 # =============================================================================
 
 if __name__ == "__main__":
-    problem_iters = CONFIG["problem_iters"]
-    acquisition_functions = CONFIG["acquisition_functions"]
-    ratios = CONFIG["ratios"]
-    problem_name = CONFIG["problem"]
+    for problem_name in EXPERIMENTS["problems"]:
+        for acquisition_fn_name in EXPERIMENTS["acquisition_functions"]:
+            for problem_iter in EXPERIMENTS["problem_iters"]:
+                print(f"\n{'='*60}")
+                print(f"Running {acquisition_fn_name} on {problem_name}, iter {problem_iter}")
+                print(f"{'='*60}\n")
 
-    for problem_iter in problem_iters:
-        for ratio, acquisition_fn_name in zip(ratios, acquisition_functions):
-            print(f"\n{'='*60}")
-            print(f"Running {acquisition_fn_name} on {problem_name}, iter {problem_iter}")
-            print(f"{'='*60}\n")
-            run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter, ratio, CONFIG)
+                acq_settings = ACQUISITION_SETTINGS.get(acquisition_fn_name, {})
+                run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter,
+                                      ALGORITHM_CONFIG, acq_settings)
 
     print("\nProgram completed successfully")
