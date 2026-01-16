@@ -321,6 +321,9 @@ def plot_history(data, folder, acq_name):
     EFFs = data["EFFs"]
     total_samples = data["total_samples"]
     straddle_ratios = data["straddle_ratios"]
+    straddle_lower = data.get("straddle_lower", straddle_ratios)
+    straddle_upper = data.get("straddle_upper", straddle_ratios)
+    straddle_tolerance = data.get("straddle_tolerance", None)
     Precisions = data["Precisions"]
     Recalls = data["Recalls"]
     F1_scores = data["F1_scores"]
@@ -337,18 +340,32 @@ def plot_history(data, folder, acq_name):
         if log_scale:
             plt.yscale("log")
         suffix = " log" if log_scale else ""
-        plt.savefig(f"{folder}/History {acq_name}{suffix}.png")
+        plt.savefig(f"{folder}/History {acq_name}{suffix}.png", dpi=300)
         plt.close(fig)
 
-    # Straddle ratio history
+    # Straddle ratio history with bounds
     fig, ax = plt.subplots(figsize=(6.4, 4.8))
+
+    # Plot bounds with shading
+    ax.fill_between(iters, straddle_lower, straddle_ratios,
+                    alpha=0.3, color="b", linewidth=0)
+    ax.fill_between(iters, straddle_ratios, straddle_upper,
+                    alpha=0.3, color="b", linewidth=0)
+    ax.plot(iters, straddle_lower, "b-", linewidth=1, label="bounds")
+    ax.plot(iters, straddle_upper, "b-", linewidth=1)
     ax.plot(iters, straddle_ratios, "b.-", linewidth=2, label="straddle/rare")
+
+    # Convergence tolerance line
+    if straddle_tolerance is not None:
+        ax.axhline(y=straddle_tolerance, color="r", linestyle="--",
+                   linewidth=1, label=f"tolerance ({straddle_tolerance})")
+
     ax.set_title("Straddle ratio history")
     ax.set_xlabel("iteration")
     ax.set_ylabel("straddle/rare ratio")
     ax.legend(loc="upper right")
     plt.yscale("log")
-    plt.savefig(f"{folder}/History straddle ratio.png")
+    plt.savefig(f"{folder}/History straddle ratio.png", dpi=300)
     plt.close(fig)
 
     # Classification metrics
@@ -365,7 +382,7 @@ def plot_history(data, folder, acq_name):
         ax.set_xlabel("constraint evaluations")
         ax.set_ylabel(name.rstrip("s"))
         ax.legend(loc="lower right")
-        plt.savefig(f"{folder}/History {name.rstrip('s')}.png")
+        plt.savefig(f"{folder}/History {name.rstrip('s')}.png", dpi=300)
         plt.close(fig)
 
 
@@ -507,6 +524,8 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter,
     # History storage
     EFFs = []
     straddle_ratios = []
+    straddle_lower = []
+    straddle_upper = []
     Precisions, Recalls, F1_scores, MCCs, total_samples = [], [], [], [], []
 
     # Create acquisition function and constraint selector
@@ -558,6 +577,8 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter,
             lb, ub, straddle_tolerance)
         lower, upper, point = bounds
         straddle_ratios.append(point)
+        straddle_lower.append(lower)
+        straddle_upper.append(upper)
 
         # Track consecutive converged steps
         if step_converged:
@@ -660,6 +681,9 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter,
         "iters": np.arange(1, len(EFFs) + 1),
         "total_samples": np.array(total_samples),
         "straddle_ratios": np.array(straddle_ratios),
+        "straddle_lower": np.array(straddle_lower),
+        "straddle_upper": np.array(straddle_upper),
+        "straddle_tolerance": straddle_tolerance,
         "Precisions": np.array(Precisions),
         "Recalls": np.array(Recalls),
         "F1_scores": np.array(F1_scores),

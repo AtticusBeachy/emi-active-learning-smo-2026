@@ -15,6 +15,8 @@ def evaluate_convergence_straddle(GPR_models, x_stand_objs, transform_fns,
     (highest failure probability) per point, and checks if the
     straddle/rare ratio is confidently below tolerance.
 
+    Caches mu/sig predictions to avoid re-predicting all samples each iteration.
+
     Args:
         GPR_models: list of fitted GPR models (one per constraint)
         x_stand_objs: list of StandardScaler objects
@@ -32,32 +34,41 @@ def evaluate_convergence_straddle(GPR_models, x_stand_objs, transform_fns,
         bounds: tuple (lower, upper, point) of straddle/rare ratio
     """
     D = len(lb)
-    x_raw = np.empty((0, D))
 
-    while x_raw.shape[0] < max_samples:
-        # Generate samples in [0,1]^D, scale to [lb, ub]
-        x_unit = lhs(D, samples=batch_size, criterion="maximin", iterations=5)
+    # Cache mu/sig instead of x_raw to avoid re-predicting all samples
+    mu_all = np.array([])
+    sig_all = np.array([])
+    n_samples = 0
+
+    while n_samples < max_samples:
+        # Generate new samples in [0,1]^D, scale to [lb, ub]
+        #x_unit = lhs(D, samples=batch_size, criterion="maximin", iterations=5)
+        x_unit = lhs(D, samples=batch_size, iterations=0)
         x_new = lb + (ub - lb) * x_unit
-        x_raw = np.vstack([x_raw, x_new])
 
-        # Predict worst constraint per point
-        mu, sig = _predict_worst_constraint(
-            x_raw, GPR_models, x_stand_objs, transform_fns)
+        # Predict worst constraint only for new samples
+        mu_new, sig_new = _predict_worst_constraint(
+            x_new, GPR_models, x_stand_objs, transform_fns)
+
+        # Append to cached predictions
+        mu_all = np.concatenate([mu_all, mu_new])
+        sig_all = np.concatenate([sig_all, sig_new])
+        n_samples = len(mu_all)
 
         sufficient, converged, bounds = check_convergence_straddle(
-            mu, sig, tolerance, alpha, tau)
+            mu_all, sig_all, tolerance, alpha, tau)
 
         if sufficient:
-            return converged, x_raw.shape[0], bounds
+            return converged, n_samples, bounds
 
     # Hit max samples without resolving
     _, converged, bounds = check_convergence_straddle(
-        mu, sig, tolerance, alpha, tau)
+        mu_all, sig_all, tolerance, alpha, tau)
     lower, upper, point = bounds
     print(f"Warning: reached max_samples ({max_samples}) without confident answer. "
           f"Bounds: [{lower:.4f}, {upper:.4f}], tolerance: {tolerance}")
 
-    return converged, x_raw.shape[0], bounds
+    return converged, n_samples, bounds
 
 
 def _predict_worst_constraint(x_raw, GPR_models, x_stand_objs, transform_fns):
