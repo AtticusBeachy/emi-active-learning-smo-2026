@@ -267,6 +267,11 @@ def run_egra_problem(acquisition_function_name, problem_iter, ratio):
     x_scale_objs = N_constr*[None]
     y_scale_objs = N_constr*[None]
 
+    # for plotting
+    e2nn_ensembles_with_bad = N_constr*[None]
+    bad_model_idx_lists = N_constr*[None]
+
+
     fourier_factors_1L = N_constr*[1.0]
     fourier_factors_2L = N_constr*[1.0]
 
@@ -461,7 +466,8 @@ def run_egra_problem(acquisition_function_name, problem_iter, ratio):
             frequencies_good = False
             while not frequencies_good:
                 (e2nn_ensembles[c], x_scale_objs[c], y_scale_objs[c], \
-                fail_1L, fail_2L, *_) = build_ensemble(
+                fail_1L, fail_2L, e2nn_ensembles_with_bad[c], \
+                bad_model_idx_lists[c]) = build_ensemble(
                     emulator_function_lists[c], Xs_train_raw[c], 
                     Ys_train_raw[c].reshape(-1,1), lb, ub,
                     ensemble_settings=ensemble_settings, 
@@ -484,38 +490,42 @@ def run_egra_problem(acquisition_function_name, problem_iter, ratio):
             print("Plotting ensemble details")
 
             plot_ensemble_details_constraint(
-                e2nn_ensembles,
+                e2nn_ensembles[c], c,
+                e2nn_ensembles_with_bad[c],
+                bad_model_idx_lists[c],
                 # e2nn_models, ALL_E2NN_MODELS, bad_idxs, 
-                emulator_function_lists,
+                emulator_function_lists[c],
                 #emulator_functions, 
-                LB, UB, xscale_obj, yscale_obj, 
-                x_train_raw, y_train_raw, 
-                x_test_raw, y_test_raw, 
-                fourier_factor_1L, fourier_factor_2L, 
+                lb, ub, x_scale_objs[c], y_scale_objs[c], 
+                Xs_train_raw[c], Ys_train_raw[c], 
+                Xs_test_raw[c], Ys_test_raw[c], 
+                fourier_factors_1L[c], fourier_factors_2L[c], 
+                folder_name,
+                azim_2d = azim_2d, elev_2d = elev_2d,
             )
 
             print("End plotting ensemble details")
-        #  # plot actual vs predicted for each constraint
-        #  for c in range(N_constr):
-        #      
-        #      Y_gpr_test, Sig_gpr_test = predict_gpr(GPR_models[c], Xs_test_raw[c], x_stand_objs[c])
-        #      Y_test_raw = Ys_test_raw[c]
-        #      gpr_test_nrmse = NRMSE(Y_gpr_test, Y_test_raw)
-        #      # gpr_test_sum_log_likelihood = sum_log_likelihood_norm(Y_test_raw, Y_gpr_test, Sig_gpr_test)
+        # # plot actual vs predicted for each constraint
+        # for c in range(N_constr):
+        #     
+        #     Y_gpr_test, Sig_gpr_test = predict_gpr(GPR_models[c], Xs_test_raw[c], x_stand_objs[c])
+        #     Y_test_raw = Ys_test_raw[c]
+        #     gpr_test_nrmse = NRMSE(Y_gpr_test, Y_test_raw)
+        #     # gpr_test_sum_log_likelihood = sum_log_likelihood_norm(Y_test_raw, Y_gpr_test, Sig_gpr_test)
 
-        #      yerr=2*Sig_gpr_test
-        #      fig = plt.figure(figsize=(6.4, 4.8))
-        #      ax = fig.add_subplot(111)
-        #      ax.errorbar(Y_test_raw.flatten(), Y_gpr_test.flatten(), yerr=yerr.flatten(), fmt = "none", color = "g", marker=None, capsize = 4, elinewidth=0.5, alpha = 0.2, label="$\pm\sigma$ error bars", zorder=1) #capthick= , elinewidth=
-        #      ax.scatter(Y_test_raw, Y_gpr_test, c="b", marker=".", label="test predictions", zorder=2)
-        #      ax.plot(Y_test_raw, Y_test_raw, "k-", linewidth=1, label = "true", zorder=3)
-        #      ax.set_title(f"GPR fit (Test NRMSE={gpr_test_nrmse})")
-        #      ax.set_xlabel("Actual", fontsize=18)
-        #      ax.set_ylabel("Predicted", fontsize=18)
-        #      ax.legend(loc="lower right")
-        #      plt.savefig(f"{folder_name}/Actual vs Predicted GPR for constraint {c} (step {N_STEP}).png", dpi=300)
-        #      # plt.show()
-        #      plt.close(fig)
+        #     yerr=2*Sig_gpr_test
+        #     fig = plt.figure(figsize=(6.4, 4.8))
+        #     ax = fig.add_subplot(111)
+        #     ax.errorbar(Y_test_raw.flatten(), Y_gpr_test.flatten(), yerr=yerr.flatten(), fmt = "none", color = "g", marker=None, capsize = 4, elinewidth=0.5, alpha = 0.2, label="$\pm\sigma$ error bars", zorder=1) #capthick= , elinewidth=
+        #     ax.scatter(Y_test_raw, Y_gpr_test, c="b", marker=".", label="test predictions", zorder=2)
+        #     ax.plot(Y_test_raw, Y_test_raw, "k-", linewidth=1, label = "true", zorder=3)
+        #     ax.set_title(f"GPR fit (Test NRMSE={gpr_test_nrmse})")
+        #     ax.set_xlabel("Actual", fontsize=18)
+        #     ax.set_ylabel("Predicted", fontsize=18)
+        #     ax.legend(loc="lower right")
+        #     plt.savefig(f"{folder_name}/Actual vs Predicted GPR for constraint {c} (step {N_STEP}).png", dpi=300)
+        #     # plt.show()
+        #     plt.close(fig)
 
         # GET OTHER ERROR METRICS
 
