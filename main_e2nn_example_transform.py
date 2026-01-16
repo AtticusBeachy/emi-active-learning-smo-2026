@@ -417,7 +417,7 @@ def run_egra_problem(acquisition_function_name, problem_iter, ratio):
     if "EGRA" in acquisition_function_name:
         EFF_tol = 1e-5  #1e-2  #
     else:
-        EFF_tol = 1e-6  #1e-3  # This depends on the data scale
+        EFF_tol = 1e-4  #1e-6  # This depends on the data scale
     N_STEP = 1
     MAX_STEP = 300 #1000 #np.inf
     STEPS_TO_CONVERGE = 3 #1 #
@@ -862,7 +862,7 @@ def run_egra_problem(acquisition_function_name, problem_iter, ratio):
     MCCs = np.array(MCCs)
     total_samples = np.array(total_samples)
 
-    filename = f"plotting_data_{acquisition_function_name}_iter_{problem_iter}.pkl"
+    filename = f"{folder_name}/plotting_data_{acquisition_function_name}_iter_{problem_iter}.pkl"
 
     data = {"EFFs": EFFs,
             "iters": iters,
@@ -923,7 +923,7 @@ def run_egra_problem(acquisition_function_name, problem_iter, ratio):
     ax.set_xlabel("iteration")
     ax.set_ylabel(f"{acquisition_function_name}")
     ax.legend(loc="upper right")
-    plt.savefig(f"{folder_name}/History {acquisition_function_name}.png")
+    plt.savefig(f"{folder_name}/History {acquisition_function_name}.png", dpi=300)
     plt.close(fig)
 
 
@@ -936,7 +936,7 @@ def run_egra_problem(acquisition_function_name, problem_iter, ratio):
     ax.set_ylabel(f"{acquisition_function_name}")
     ax.legend(loc="upper right")
     plt.yscale("log")
-    plt.savefig(f"{folder_name}/History {acquisition_function_name} log.png")
+    plt.savefig(f"{folder_name}/History {acquisition_function_name} log.png", dpi=300)
     plt.close(fig)
 
 
@@ -949,7 +949,7 @@ def run_egra_problem(acquisition_function_name, problem_iter, ratio):
     ax.set_xlabel("constraint evaluations")
     ax.set_ylabel("Precision")
     ax.legend(loc="lower right")
-    plt.savefig(f"{folder_name}/History Precision.png")
+    plt.savefig(f"{folder_name}/History Precision.png", dpi=300)
     plt.close(fig)
 
     # Recall
@@ -960,7 +960,7 @@ def run_egra_problem(acquisition_function_name, problem_iter, ratio):
     ax.set_xlabel("constraint evaluations")
     ax.set_ylabel("Recall")
     ax.legend(loc="lower right")
-    plt.savefig(f"{folder_name}/History Recall.png")
+    plt.savefig(f"{folder_name}/History Recall.png", dpi=300)
     plt.close(fig)
 
     # F1 score
@@ -971,7 +971,7 @@ def run_egra_problem(acquisition_function_name, problem_iter, ratio):
     ax.set_xlabel("constraint evaluations")
     ax.set_ylabel("F1 score")
     ax.legend(loc="lower right")
-    plt.savefig(f"{folder_name}/History F1 score.png")
+    plt.savefig(f"{folder_name}/History F1 score.png", dpi=300)
     plt.close(fig)
 
     # Matthews Correlation Coefficient (MCC)
@@ -982,7 +982,7 @@ def run_egra_problem(acquisition_function_name, problem_iter, ratio):
     ax.set_xlabel("constraint evaluations")
     ax.set_ylabel("MCC")
     ax.legend(loc="lower right")
-    plt.savefig(f"{folder_name}/History MCC.png")
+    plt.savefig(f"{folder_name}/History MCC.png", dpi=300)
     plt.close(fig)
 
 
@@ -1724,7 +1724,8 @@ def truss14 (x):
     return truss.extract_results(x, 13)
 
 
-problem_iters = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]
+#problem_iters = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]
+problem_iters = [1,2]
 acquisition_function_names = ["E2NN-EMI"]
 ratio = 4.0   # sample all within factor of 4
 

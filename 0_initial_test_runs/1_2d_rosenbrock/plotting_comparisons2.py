@@ -41,7 +41,7 @@ acquisition_function_names = {
     "entropy_times_variance": True,
     "prob_misclass_times_sig": True,
     "chebyshev_pareto": True,
-    "E2NN-EMI": False,
+    "E2NN-EMI": True,
 }
 
 
