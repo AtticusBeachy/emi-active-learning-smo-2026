@@ -690,7 +690,7 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter,
         "MCCs": np.array(MCCs),
     }
 
-    filename = f"plotting_data_{acquisition_fn_name}_iter_{problem_iter}.pkl"
+    filename = f"{folder_name}/plotting_data_{acquisition_fn_name}_iter_{problem_iter}.pkl"
     with open(filename, "wb") as f:
         pickle.dump(data, f)
 
