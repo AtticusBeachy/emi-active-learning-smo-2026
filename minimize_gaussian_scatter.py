@@ -23,7 +23,7 @@ def minimize_gaussian_scatter(obj_fn, x0, step0, bounds, Nscatter=10_000, ftol=1
     ub = np.tile(ub, (Nscatter, 1))
 
     converged = False
-    global_parallel_acquisitions = 0
+    acquisition_steps = 0
 
 
     while not converged:
@@ -47,8 +47,8 @@ def minimize_gaussian_scatter(obj_fn, x0, step0, bounds, Nscatter=10_000, ftol=1
         if np.max(y_scatter) - np.min(y_scatter) < ftol:
             converged = True
 
-        global_parallel_acquisitions += 1
-        print("global_parallel_acquisitions: ", global_parallel_acquisitions)
+        acquisition_steps += 1
+        print("acquisition_steps: ", acquisition_steps)
 
         if obj_fn(x_opt) < obj_fn(x0):
             PDF_opt = multivariate_normal.pdf(x_opt, x0, stdev/np.sqrt(Ndim)*np.eye(Ndim))
