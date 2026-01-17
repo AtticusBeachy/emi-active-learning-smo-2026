@@ -25,6 +25,7 @@ from evaluate_convergence_straddle_tdist import evaluate_convergence_straddle_td
 from example_problems import get_problem
 from user_defined_test_functions import uninformative_nd_lf
 from plot_ensemble_details_constraint import plot_ensemble_details_constraint
+from gpr_metrics import classification_metrics
 
 
 rng = default_rng()
@@ -56,8 +57,9 @@ EXPERIMENTS = {
 ALGORITHM_CONFIG = {
     "n_scatter_gauss": 128,
     "max_steps": 200,
-    "straddle_tolerance": 0.01,
+    "straddle_tolerance": 0.05,
     "steps_to_converge": 3,
+    "mcc_stability_threshold": 0.99,  # MCC between consecutive iterations for stability
     "eff_ratio": 4.0,  # sample all constraints within this factor of best
 }
 
@@ -454,6 +456,7 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name,
     MAX_STEP = algorithm_config.get("max_steps", 300)
     straddle_tolerance = algorithm_config.get("straddle_tolerance", 0.05)
     steps_to_converge = algorithm_config.get("steps_to_converge", 3)
+    mcc_stability_threshold = algorithm_config.get("mcc_stability_threshold", 0.99)
     n_scatter_gauss = algorithm_config.get("n_scatter_gauss", 128)
     eff_ratio = algorithm_config.get("eff_ratio", 4.0)
 
@@ -468,6 +471,7 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name,
     Precisions, Recalls, F1_scores, MCCs, total_samples = [], [], [], [], []
 
     fully_converged = False
+    prev_Y_pred_feasible = None  # For MCC stability check
 
     while not fully_converged and N_STEP <= MAX_STEP:
 
@@ -532,9 +536,21 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name,
         Nsamps = [Ys_train_raw[c].size for c in range(N_constr)]
         total_samples.append(int(np.sum(Nsamps)))
 
+        # Compute current feasibility predictions for stability check
+        Y_pred_feasible = np.all(np.vstack(Yc_preds) <= 0, axis=0)
+
+        # Check MCC stability with previous iteration
+        if prev_Y_pred_feasible is not None:
+            mcc_vs_prev = classification_metrics(
+                prev_Y_pred_feasible, Y_pred_feasible)["MCC"]
+            mcc_stable = mcc_vs_prev >= mcc_stability_threshold
+        else:
+            mcc_vs_prev = np.nan
+            mcc_stable = False  # First iteration cannot be stable
+
         # Check convergence using straddle volume (t-distribution)
         print(f"Step {N_STEP}: Checking convergence...")
-        step_converged, n_conv_samples, bounds = evaluate_convergence_straddle_tdist(
+        straddle_converged, n_conv_samples, bounds = evaluate_convergence_straddle_tdist(
             e2nn_ensembles, emulator_function_lists, x_scale_objs, y_scale_objs,
             transform_fns, lb, ub, straddle_tolerance)
         lower, upper, point = bounds
@@ -542,7 +558,8 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name,
         straddle_lower.append(lower)
         straddle_upper.append(upper)
 
-        # Track consecutive converged steps
+        # Track consecutive converged steps (both criteria must be met)
+        step_converged = straddle_converged and mcc_stable
         if step_converged:
             consecutive_converged_steps += 1
         else:
@@ -552,8 +569,12 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name,
 
         print(f"  Straddle ratio: {point:.4f} (bounds: [{lower:.4f}, {upper:.4f}]), "
               f"tolerance: {straddle_tolerance}")
+        print(f"  MCC vs prev: {mcc_vs_prev:.4f}, stable: {mcc_stable}")
         print(f"  Converged this step: {step_converged}, "
               f"consecutive: {consecutive_converged_steps}/{steps_to_converge}")
+
+        # Store current predictions for next iteration's stability check
+        prev_Y_pred_feasible = Y_pred_feasible
 
         if fully_converged:
             print(f"Fully converged at step {N_STEP} "
