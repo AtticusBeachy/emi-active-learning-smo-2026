@@ -41,7 +41,7 @@ mpl.rc("ytick", labelsize=12)
 
 # What to run
 EXPERIMENTS = {
-    "problems": ["rosenbrock_2d"],
+    "problems": ["multimodal"], #["vehicle_side_impact"], #["rosenbrock_10d"], #["rosenbrock_20d"], #["aircraft_lift"], #["ten_bar_truss"], #["rosenbrock_2d"],  #
     "acquisition_functions": [
         "GPR-EGRA", 
         "GPR-EMI", 
@@ -55,14 +55,14 @@ EXPERIMENTS = {
         "prob_misclass_times_sig",
         "chebyshev_pareto",
     ],
-    "problem_iters": [1, 2],   #list(range(1, 17)),   #
+    "problem_iters": list(range(3, 17)),   #[1, 2],   #list(range(1, 17)),   #
 }
 
 # Algorithm parameters (shared across all experiments)
 ALGORITHM_CONFIG = {
     "n_scatter_gauss": 128,
     "max_steps": 300,
-    "straddle_tolerance": 0.01,  # convergence threshold for straddle/rare ratio
+    "straddle_tolerance": 0.05,  # convergence threshold for straddle/rare ratio
     "steps_to_converge": 3,     # require N consecutive converged steps before stopping
 }
 
@@ -511,7 +511,7 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter,
 
     # Algorithm parameters
     MAX_STEP = algorithm_config.get("max_steps", 300)
-    straddle_tolerance = algorithm_config.get("straddle_tolerance", 0.1)
+    straddle_tolerance = algorithm_config.get("straddle_tolerance", 0.05)
     steps_to_converge = algorithm_config.get("steps_to_converge", 3)
     n_scatter_gauss = algorithm_config.get("n_scatter_gauss", 128)
 

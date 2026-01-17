@@ -32,16 +32,19 @@ problem_iters = [1,2]
 acquisition_function_names = {
     "GPR-EGRA": True,
     "GPR-EMI": True,
-    "U": True,
-    "ranjan": True,
-    "picheny": True,
-    "entropy": True,
-    "lv_h": True,
-    "straddle": True,
-    "entropy_times_variance": True,
-    "prob_misclass_times_sig": True,
-    "chebyshev_pareto": True,
+    "U": False,
+    "ranjan": False,
+    "picheny": False,
+    "entropy": False,
+    "lv_h": False,
+    "straddle": False,
+    "entropy_times_variance": False,
+    "prob_misclass_times_sig": False,
+    "chebyshev_pareto": False,
     "E2NN-EMI": True,
+    "E2NN-EMI-1L": True,
+    "E2NN-EMI-2L": True,
+    "E2NN-EMI-1L-small": True,
 }
 
 
@@ -81,6 +84,9 @@ colors = {
     "prob_misclass_times_sig": "k",
     "chebyshev_pareto": "tab:purple",
     "E2NN-EMI": "darkviolet",
+    "E2NN-EMI-1L": "c",
+    "E2NN-EMI-2L": "tab:orange",
+    "E2NN-EMI-1L-small": "tab:gray",
 }
 
 
@@ -97,6 +103,9 @@ linestyles = {
     "prob_misclass_times_sig": ":",
     "chebyshev_pareto": "-",
     "E2NN-EMI": "-",
+    "E2NN-EMI-1L": "-",
+    "E2NN-EMI-2L": "-",
+    "E2NN-EMI-1L-small": "-",
 }
 
 
