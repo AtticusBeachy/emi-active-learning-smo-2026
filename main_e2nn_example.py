@@ -407,9 +407,10 @@ def EMI(X_unscaled, e2nn_ensembles, emulator_function_lists, x_scale_objs,
 # Main Adaptive Sampling Loop
 # =============================================================================
 
-def run_adaptive_sampling(problem_name, acquisition_fn_name, 
+def run_adaptive_sampling(problem_name, acquisition_fn_name,
                           problem_iter, algorithm_config,
-                          plot_details = False):
+                          ensemble_settings,
+                          plot_details=False):
     """Run adaptive sampling experiment with NN ensembles."""
 
     # Load problem configuration
@@ -490,7 +491,7 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name,
                      bad_model_idx_lists[c]) = build_ensemble(
                         emulator_function_lists[c], Xs_train_raw[c],
                         Ys_train_raw[c].reshape(-1, 1), lb, ub,
-                        ensemble_settings=ENSEMBLE_SETTINGS,
+                        ensemble_settings=ensemble_settings,
                         fourier_factor_1L=fourier_factors_1L[c],
                         fourier_factor_2L=fourier_factors_2L[c],
                         dtype=chosen_dtype)
@@ -680,15 +681,21 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name,
 # Main Entry Point
 # =============================================================================
 
-if __name__ == "__main__":
-    for problem_name in EXPERIMENTS["problems"]:
-        for acquisition_fn_name in EXPERIMENTS["acquisition_functions"]:
-            for problem_iter in EXPERIMENTS["problem_iters"]:
+def run_all(experiments=EXPERIMENTS, algorithm_config=ALGORITHM_CONFIG,
+            ensemble_settings=ENSEMBLE_SETTINGS):
+    """Run all experiments specified in the configuration."""
+    for problem_name in experiments["problems"]:
+        for acquisition_fn_name in experiments["acquisition_functions"]:
+            for problem_iter in experiments["problem_iters"]:
                 print(f"\n{'='*60}")
                 print(f"Running {acquisition_fn_name} on {problem_name}, iter {problem_iter}")
                 print(f"{'='*60}\n")
 
                 run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter,
-                                      ALGORITHM_CONFIG)
+                                      algorithm_config, ensemble_settings)
 
     print("\nProgram completed successfully")
+
+
+if __name__ == "__main__":
+    run_all()

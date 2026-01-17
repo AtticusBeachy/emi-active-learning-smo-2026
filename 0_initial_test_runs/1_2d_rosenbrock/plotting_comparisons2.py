@@ -44,7 +44,6 @@ acquisition_function_names = {
     "E2NN-EMI": True,
     "E2NN-EMI-1L": True,
     "E2NN-EMI-2L": True,
-    "E2NN-EMI-1L-small": True,
 }
 
 
@@ -86,7 +85,6 @@ colors = {
     "E2NN-EMI": "darkviolet",
     "E2NN-EMI-1L": "c",
     "E2NN-EMI-2L": "tab:orange",
-    "E2NN-EMI-1L-small": "tab:gray",
 }
 
 
@@ -105,7 +103,6 @@ linestyles = {
     "E2NN-EMI": "-",
     "E2NN-EMI-1L": "-",
     "E2NN-EMI-2L": "-",
-    "E2NN-EMI-1L-small": "-",
 }
 
 
