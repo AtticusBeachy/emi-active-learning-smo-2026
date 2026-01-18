@@ -218,8 +218,8 @@ def fun3d_simulation_normx(x, out_name, subfolder):
     # lb = np.array([1.2, -5., 0.]) #-2.
     #ub = np.array([6.0,  10., 50_000.]) #6., 10., 25_000.
     #lb = np.array([1.2, -5., 0.]) #-2.
-    ub = np.array([6.0,  15., 50_000.])  # unitless, deg, meters
-    lb = np.array([1.2, -5., 0.])  #
+    ub = np.array([6.0,  6., 50_000.])  # unitless, deg, meters
+    lb = np.array([1.2, -3., 0.])  #
 
     x = x*(ub-lb) + lb
 

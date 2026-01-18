@@ -150,9 +150,11 @@ def evaluate_test_data(problem, X_test_raw):
                 Ys_test = pickle.load(f)
                 Ys_test = [val.flatten() for val in Ys_test]
         except FileNotFoundError:
+            print("Generating test data")
             Ys_test = [problem.constraint_fns[c](X_test_raw) for c in range(N_constr)]
             with open(filename, "wb") as f:
                 pickle.dump(Ys_test, f)
+            print("Done generating test data")
 
     return Ys_test
 
@@ -617,9 +619,10 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name,
         # Compute acquisition value for each constraint at optimal point
         eff_vals = np.zeros(N_constr)
         for c in range(N_constr):
-            eff_vals[c], _ = EMI(
+            eff_val_c, _ = EMI(
                 x_opt, [e2nn_ensembles[c]], [emulator_function_lists[c]],
                 [x_scale_objs[c]], [y_scale_objs[c]], [transform_fns[c]])
+            eff_vals[c] = eff_val_c[0]  # convert array to float
 
         # Select constraints to sample based on EFF ratio
         for c in range(N_constr):

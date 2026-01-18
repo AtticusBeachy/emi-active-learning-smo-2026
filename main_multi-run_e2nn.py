@@ -2,7 +2,7 @@ import numpy as np
 from main_e2nn_example import run_all
 
 
-PROBLEM_LIST = ["rosenbrock_2d"]  #["multimodal"] #["vehicle_side_impact"] #["rosenbrock_10d"] #["rosenbrock_20d"] #["aircraft_lift"] #["ten_bar_truss"] #
+PROBLEM_LIST = ["vehicle_side_impact"] #["multimodal"] #["rosenbrock_2d"]  #["rosenbrock_10d"] #["rosenbrock_20d"] #["aircraft_lift"] #["ten_bar_truss"] #
 
 ALGORITHM_CONFIG = {
     "n_scatter_gauss": 128,

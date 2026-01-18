@@ -266,7 +266,8 @@ def get_rosenbrock_nd(Ndim=10):
     )
 
 
-def get_aircraft_lift(subfolder="GHV_34k_i_CGNS", out_name="GHV_fgrid_coarse01",
+def get_aircraft_lift(subfolder="GHV_wing_2026Jan", 
+                      out_name="GHV02_300k",
                       minimum_lift=1e4):
     """Aircraft lift force constraint problem."""
     from user_defined_test_functions import fun3d_simulation_lift_force

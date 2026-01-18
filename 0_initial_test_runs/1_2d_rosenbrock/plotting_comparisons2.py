@@ -1,50 +1,51 @@
 import matplotlib.pyplot as plt
 import numpy as np
 import pickle
-import hashlib
-
-
-def make_filename(methods, suffix):
-    """
-    Create a filename from method names, hashing if too long.
-
-    Args:
-        methods: list of method names
-        suffix: e.g., "_all_runs.png"
-
-    Returns:
-        filename under 100 characters to leave margin for path
-    """
-    base = "_vs_".join(methods)
-    filename = base + suffix
-
-    if len(filename) > 100:
-        # Hash the methods list and use a shorter name
-        methods_hash = hashlib.md5(base.encode()).hexdigest()[:12]
-        filename = f"comparison_{methods_hash}{suffix}"
-
-    return filename
-
+from compute_pareto_front import compute_pareto_front
+from generate_benchmark_summary import generate_benchmark_summary
+from find_threshold_crossing import find_threshold_crossing
+from make_filename import make_filename
 
 # Decide what to plot
 #problem_iters = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]
 problem_iters = [1,2]
-acquisition_function_names = {
-    "GPR-EGRA": True,
-    "GPR-EMI": True,
-    "U": False,
-    "ranjan": False,
-    "picheny": False,
-    "entropy": False,
-    "lv_h": False,
-    "straddle": False,
-    "entropy_times_variance": False,
-    "prob_misclass_times_sig": False,
-    "chebyshev_pareto": False,
-    "E2NN-EMI": True,
-    "E2NN-EMI-1L": True,
-    "E2NN-EMI-2L": True,
-}
+
+inter_comparison = True
+
+if inter_comparison:
+    acquisition_function_names = {
+        "GPR-EGRA": True,
+        "GPR-EMI": True,
+        "U": True,
+        "ranjan": True,
+        "picheny": True,
+        "entropy": True,
+        "lv_h": True,
+        "straddle": True,
+        "entropy_times_variance": True,
+        "prob_misclass_times_sig": True,
+        "chebyshev_pareto": True,
+        "E2NN-EMI": True,
+        "E2NN-EMI-1L": False,
+        "E2NN-EMI-2L": False,
+    }
+else:
+    acquisition_function_names = {
+        "GPR-EGRA": True,
+        "GPR-EMI": True,
+        "U": False,
+        "ranjan": False,
+        "picheny": False,
+        "entropy": False,
+        "lv_h": False,
+        "straddle": False,
+        "entropy_times_variance": False,
+        "prob_misclass_times_sig": False,
+        "chebyshev_pareto": False,
+        "E2NN-EMI": True,
+        "E2NN-EMI-1L": True,
+        "E2NN-EMI-2L": True,
+    }
 
 
 acquisition_function_names = [k for k, v in acquisition_function_names.items() if v]
@@ -182,6 +183,42 @@ plt.ylabel("MCC")
 plt.legend()
 
 plt.savefig(make_filename(acquisition_function_names, "_all_runs.png"), dpi=300)
+# plt.show()
+plt.close()
+
+
+############################################################################
+""" Individual runs only (1-MCC, log scale) """
+
+plt.figure()
+
+for acquisition_function_name in acquisition_function_names:
+
+    iters_list = iters_dict[acquisition_function_name]
+    total_samples_list = total_samples_dict[acquisition_function_name]
+    mccs_list = mccs_dict[acquisition_function_name]
+
+    color = colors[acquisition_function_name]
+    linestyle = linestyles[acquisition_function_name]
+
+    first_iter = True
+
+    for problem_iter in problem_iters:
+
+        plt.plot(total_samples_list[problem_iter-1],
+                 1 - np.array(mccs_list[problem_iter-1]),
+                 color=color, linestyle=linestyle,
+                 linewidth=1, alpha=0.5,
+                 label=f"{acquisition_function_name}" if first_iter else None
+        )
+        first_iter = False
+
+plt.xlabel("Total samples")
+plt.ylabel("1 - MCC")
+plt.yscale("log")
+plt.legend()
+
+plt.savefig(make_filename(acquisition_function_names, "_all_runs_1-MCC_log.png"), dpi=300)
 # plt.show()
 plt.close()
 
@@ -422,19 +459,7 @@ plt.close()
 ############################################################################
 """ Iterations to reach MCC thresholds """
 
-
-def find_threshold_crossing(total_samples, mccs, threshold):
-    """
-    Find the first sample count where MCC >= threshold.
-    Returns np.nan if threshold is never reached.
-    """
-    for i, mcc in enumerate(mccs):
-        if mcc >= threshold:
-            return total_samples[i]
-    return np.nan
-
-
-thresholds = [0.9, 0.99, 0.999]
+thresholds = [0.9, 0.99, 0.997]
 
 for threshold in thresholds:
     # Compute crossing points for each acquisition function and run
@@ -500,4 +525,14 @@ for threshold in thresholds:
     plt.tight_layout()
     plt.savefig(make_filename(acquisition_function_names, f"_threshold_{threshold}.png"), dpi=300)
     plt.close()
+
+
+############################################################################
+""" Generate benchmark summary text file """
+
+generate_benchmark_summary(
+    acquisition_function_names, problem_iters,
+    total_samples_dict, mccs_dict,
+    thresholds=[0.9, 0.99, 0.997]
+)
 
