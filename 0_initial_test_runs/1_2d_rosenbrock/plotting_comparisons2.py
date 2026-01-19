@@ -17,17 +17,17 @@ if inter_comparison:
         "GPR-EGRA": True,
         "GPR-EMI": True,
         "U": True,
-        "ranjan": True,
-        "picheny": True,
-        "entropy": True,
-        "lv_h": True,
         "straddle": True,
-        "entropy_times_variance": True,
-        "prob_misclass_times_sig": True,
+        "ranjan": True,
+        "picheny": False,
+        "entropy": False,
+        "lv_h": False,
+        "entropy_times_variance": False,
+        "prob_misclass_times_sig": False,
         "chebyshev_pareto": True,
-        "E2NN-EMI": True,
+        "E2NN-EMI": False,
         "E2NN-EMI-1L": False,
-        "E2NN-EMI-2L": False,
+        "E2NN-EMI-2L": True,
     }
 else:
     acquisition_function_names = {
@@ -74,20 +74,19 @@ BLUE = '#2C7BB6'
 colors = {
     "GPR-EGRA": "r",
     "GPR-EMI": "g",
-    "U": "m",
-    "ranjan": "c",
+    "U": "c",
+    "ranjan": "tab:gray",
     "picheny": "tab:orange",
     "entropy":  "tab:gray",
-    "lv_h": "b",
+    "lv_h": "tab:gray",
     "straddle": "k",
-    "entropy_times_variance": "k",
-    "prob_misclass_times_sig": "k",
-    "chebyshev_pareto": "tab:purple",
+    "entropy_times_variance": "tab:gray",
+    "prob_misclass_times_sig": "tab:gray",
+    "chebyshev_pareto": "b",
     "E2NN-EMI": "darkviolet",
     "E2NN-EMI-1L": "c",
     "E2NN-EMI-2L": "tab:orange",
 }
-
 
 linestyles = {
     "GPR-EGRA": "-",
@@ -107,6 +106,22 @@ linestyles = {
 }
 
 
+plot_names = {
+    "GPR-EGRA": "GPR-EGRA",
+    "GPR-EMI": "GPR-EMI",
+    "U": "U",
+    "ranjan": "ranjan",
+    "picheny": "picheny",
+    "entropy":  "entropy",
+    "lv_h": "lv_h",
+    "straddle": "straddle",
+    "entropy_times_variance": "entropy_times_variance",
+    "prob_misclass_times_sig": "prob_misclass_times_sig",
+    "chebyshev_pareto": "Booth",
+    "E2NN-EMI": "E2NN-EMI",
+    "E2NN-EMI-1L": "E2NN-EMI-1L",
+    "E2NN-EMI-2L": "E2NN-EMI-2L",
+}
 
 # Extract pickled results
 
