@@ -136,25 +136,83 @@ def load_or_generate_test_data(problem):
     return X_test_raw, test_plot_shape
 
 
-def evaluate_test_data(problem, X_test_raw):
-    """Evaluate true constraint values on test data."""
+def evaluate_test_data(problem, X_test_raw, save_interval=10):
+    """Evaluate true constraint values on test data.
+
+    For expensive functions, prints progress and periodically saves intermediate
+    results to allow resuming if the run is interrupted.
+
+    Parameters
+    ----------
+    problem : Problem
+        The problem object containing constraint functions.
+    X_test_raw : ndarray
+        Test points to evaluate.
+    save_interval : int
+        How often to save intermediate results (every N points).
+    """
     N_constr = len(problem.constraint_fns)
+    N_test = X_test_raw.shape[0]
 
     if not problem.hf_expensive:
         Ys_test = [problem.constraint_fns[c](X_test_raw) for c in range(N_constr)]
         Ys_test = [problem.transform_fns[c](Ys_test[c]) for c in range(N_constr)]
     else:
         filename = f"Y_test_E2NN_{problem.Ntest}_{problem.Ndim}D_samples"
+        partial_filename = f"Y_test_E2NN_{problem.Ntest}_{problem.Ndim}D_samples_partial"
+
+        # Check if complete file exists
         try:
             with open(filename, "rb") as f:
                 Ys_test = pickle.load(f)
                 Ys_test = [val.flatten() for val in Ys_test]
+            print(f"Loaded complete test data from {filename}")
+            return Ys_test
         except FileNotFoundError:
-            print("Generating test data")
-            Ys_test = [problem.constraint_fns[c](X_test_raw) for c in range(N_constr)]
-            with open(filename, "wb") as f:
-                pickle.dump(Ys_test, f)
-            print("Done generating test data")
+            pass
+
+        # Check if partial file exists to resume from
+        start_idx = 0
+        Ys_test = [np.full(N_test, np.nan) for _ in range(N_constr)]
+
+        try:
+            with open(partial_filename, "rb") as f:
+                partial_data = pickle.load(f)
+                start_idx = partial_data["completed_idx"]
+                for c in range(N_constr):
+                    Ys_test[c][:start_idx] = partial_data["Ys_test"][c][:start_idx]
+            print(f"Resuming from {partial_filename} at index {start_idx}/{N_test}")
+        except FileNotFoundError:
+            print(f"Generating test data ({N_test} points, {N_constr} constraints)")
+
+        # Evaluate remaining points one at a time with progress
+        for i in range(start_idx, N_test):
+            X_i = X_test_raw[i:i+1, :]  # Keep 2D shape
+            for c in range(N_constr):
+                Ys_test[c][i] = float(problem.constraint_fns[c](X_i))
+
+            # Print progress
+            if (i + 1) % save_interval == 0 or i == N_test - 1:
+                pct = 100.0 * (i + 1) / N_test
+                print(f"  Progress: {i + 1}/{N_test} ({pct:.1f}%)")
+
+            # Periodically save intermediate results
+            if (i + 1) % save_interval == 0 and i < N_test - 1:
+                partial_data = {
+                    "completed_idx": i + 1,
+                    "Ys_test": Ys_test,
+                }
+                with open(partial_filename, "wb") as f:
+                    pickle.dump(partial_data, f)
+
+        # Save complete file and remove partial file
+        with open(filename, "wb") as f:
+            pickle.dump(Ys_test, f)
+        print(f"Saved complete test data to {filename}")
+
+        if os.path.exists(partial_filename):
+            os.remove(partial_filename)
+            print(f"Removed partial file {partial_filename}")
 
     return Ys_test
 

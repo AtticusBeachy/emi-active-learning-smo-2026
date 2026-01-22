@@ -41,7 +41,7 @@ mpl.rc("ytick", labelsize=12)
 
 # What to run
 EXPERIMENTS = {
-    "problems": ["rosenbrock_2d"], #["vehicle_side_impact"], #["multimodal"], #["rosenbrock_10d"], #["rosenbrock_20d"], #["aircraft_lift"], #["ten_bar_truss"], #
+    "problems": ["aircraft_lift"], #["rosenbrock_10d"], #["rosenbrock_2d"], #["vehicle_side_impact"], #["multimodal"], #["rosenbrock_20d"], #["ten_bar_truss"], #
     "acquisition_functions": [
         "GPR-EGRA", 
         "GPR-EMI", 
@@ -55,13 +55,13 @@ EXPERIMENTS = {
         # "prob_misclass_times_sig",
         "chebyshev_pareto",
     ],
-    "problem_iters": list(range(3, 17)),  #list(range(1, 17)),   #
+    "problem_iters": list(range(1, 6)),  #list(range(1, 17)),   #
 }
 
 # Algorithm parameters (shared across all experiments)
 ALGORITHM_CONFIG = {
     "n_scatter_gauss": 128,
-    "max_steps": 100,
+    "max_steps": 300,
     "straddle_tolerance": 0.05,  # convergence threshold for straddle/rare ratio
     "steps_to_converge": 3,      # require N consecutive converged steps before stopping
     "mcc_stability_threshold": 0.99,  # MCC between consecutive iterations for stability

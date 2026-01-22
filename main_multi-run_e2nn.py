@@ -2,7 +2,7 @@ import numpy as np
 from main_e2nn_example import run_all
 
 
-PROBLEM_LIST = ["vehicle_side_impact"] #["multimodal"] #["rosenbrock_2d"]  #["rosenbrock_10d"] #["rosenbrock_20d"] #["aircraft_lift"] #["ten_bar_truss"] #
+PROBLEM_LIST = ["aircraft_lift"] #["vehicle_side_impact"] #["rosenbrock_10d"] #["rosenbrock_2d"]  #["multimodal"] #["rosenbrock_20d"] #["ten_bar_truss"] #
 
 ALGORITHM_CONFIG = {
     "n_scatter_gauss": 128,
@@ -21,7 +21,7 @@ EXPERIMENTS1 = {
     "acquisition_functions": ["E2NN-EMI-1L"],
     # "acquisition_functions": ["E2NN-EMI-2L"],
     # "acquisition_functions": ["E2NN-EMI"],
-    "problem_iters": [1, 2],
+    "problem_iters": list(range(1, 6)),  #[1, 2],  #
 }
 
 
@@ -46,7 +46,8 @@ EXPERIMENTS2 = {
     # "acquisition_functions": ["E2NN-EMI-1L"],
     "acquisition_functions": ["E2NN-EMI-2L"],
     # "acquisition_functions": ["E2NN-EMI"],
-    "problem_iters": [1, 2],
+    # "problem_iters": [1, 2],
+    "problem_iters": list(range(1, 6)),
 }
 
 
@@ -71,7 +72,7 @@ EXPERIMENTS3 = {
     # "acquisition_functions": ["E2NN-EMI-1L"],
     # "acquisition_functions": ["E2NN-EMI-2L"],
     "acquisition_functions": ["E2NN-EMI"],
-    "problem_iters": [1, 2],
+    "problem_iters": list(range(1, 6)),  #[1, 2],
 }
 
 
@@ -89,12 +90,14 @@ ENSEMBLE_SETTINGS3 = N_COPY_ARCH * [
 ]
 
 
-EXPERIMENTSs = [EXPERIMENTS1, EXPERIMENTS2, EXPERIMENTS3]
-ENSEMBLE_SETTINGSs = [
-    ENSEMBLE_SETTINGS1, ENSEMBLE_SETTINGS2, ENSEMBLE_SETTINGS3
-]
+# EXPERIMENTSs = [EXPERIMENTS1, EXPERIMENTS2, EXPERIMENTS3]
+# ENSEMBLE_SETTINGSs = [
+#     ENSEMBLE_SETTINGS1, ENSEMBLE_SETTINGS2, ENSEMBLE_SETTINGS3
+# ]
 
 
+EXPERIMENTSs = [EXPERIMENTS2]
+ENSEMBLE_SETTINGSs = [ENSEMBLE_SETTINGS2]
 
 
 for EXPERIMENTS, ENSEMBLE_SETTINGS in zip(EXPERIMENTSs,
