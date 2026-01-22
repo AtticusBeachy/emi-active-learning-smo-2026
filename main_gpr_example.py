@@ -10,10 +10,8 @@ from numpy.random import default_rng
 import pickle
 import os
 
-from pyDOE3 import lhs
 from matplotlib import pyplot as plt
 import matplotlib as mpl
-import matplotlib.tri as mtri
 
 from fit_gpr import fit_gpr
 from predict_gpr_transform import predict_gpr_transform
@@ -26,6 +24,12 @@ from gpr_acquisition_functions import (
     select_constraint_argmax_prob,
 )
 from gpr_metrics import nrmse, classification_metrics, compute_feasibility
+from data_utils import (
+    load_or_generate_training_data,
+    load_or_generate_test_data,
+    evaluate_test_data,
+)
+from plot_utils import plot_acquisition_2d, plot_constraints_2d, plot_history
 
 rng = default_rng()
 
@@ -106,86 +110,6 @@ ACQUISITION_SETTINGS = {
 
 
 # =============================================================================
-# Data Loading/Generation
-# =============================================================================
-
-def load_or_generate_training_data(Ndim, Nsamp, problem_iter):
-    """Generate or load LHS training points in [0,1]^D."""
-    filename = f"x_train_{Nsamp}_pts_{Ndim}D_{problem_iter}.pkl"
-
-    if Ndim == 1:
-        X_train = np.linspace(0, 1, Nsamp).reshape(-1, 1)
-    else:
-        try:
-            with open(filename, "rb") as f:
-                X_train = pickle.load(f)
-        except FileNotFoundError:
-            print("Generating training samples using LHS")
-            X_train = lhs(Ndim, samples=Nsamp, criterion="maximin", iterations=1_000)
-            with open(filename, "wb") as f:
-                pickle.dump(X_train, f)
-            print("DOE of training points complete")
-
-    return X_train
-
-
-def load_or_generate_test_data(problem):
-    """Generate or load test points."""
-    Ndim = problem.Ndim
-    Ntest = problem.Ntest
-    lb, ub = problem.lb, problem.ub
-
-    if Ndim == 1:
-        X_test = np.linspace(0, 1, 201).reshape(-1, 1)
-        X_test_raw = (ub - lb) * X_test + lb
-        test_plot_shape = None
-
-    elif Ndim == 2:
-        X1 = np.linspace(lb[0], ub[0], 129)
-        X2 = np.linspace(lb[1], ub[1], 129)
-        X1_grid, X2_grid = np.meshgrid(X1, X2)
-        test_plot_shape = X1_grid.shape
-        X_test_raw = np.column_stack([X1_grid.flatten(), X2_grid.flatten()])
-
-    else:
-        filename = f"X_test_E2NN_{Ntest}_{Ndim}D_samples"
-        try:
-            with open(filename, "rb") as f:
-                X_test = pickle.load(f)
-        except FileNotFoundError:
-            print("Generating test samples using LHS")
-            X_test = lhs(Ndim, samples=Ntest, criterion="maximin", iterations=1000)
-            with open(filename, "wb") as f:
-                pickle.dump(X_test, f)
-            print("DOE of test points complete")
-        X_test_raw = (ub - lb) * X_test + lb
-        test_plot_shape = None
-
-    return X_test_raw, test_plot_shape
-
-
-def evaluate_test_data(problem, X_test_raw):
-    """Evaluate true constraint values on test data."""
-    N_constr = len(problem.constraint_fns)
-
-    if not problem.hf_expensive:
-        Ys_test = [problem.constraint_fns[c](X_test_raw) for c in range(N_constr)]
-        Ys_test = [problem.transform_fns[c](Ys_test[c]) for c in range(N_constr)]
-    else:
-        filename = f"Y_test_E2NN_{problem.Ntest}_{problem.Ndim}D_samples"
-        try:
-            with open(filename, "rb") as f:
-                Ys_test = pickle.load(f)
-                Ys_test = [val.flatten() for val in Ys_test]
-        except FileNotFoundError:
-            Ys_test = [problem.constraint_fns[c](X_test_raw) for c in range(N_constr)]
-            with open(filename, "wb") as f:
-                pickle.dump(Ys_test, f)
-
-    return Ys_test
-
-
-# =============================================================================
 # Metrics Computation
 # =============================================================================
 
@@ -224,167 +148,6 @@ def plot_actual_vs_predicted(Y_test, Y_pred, Sig_pred, folder, c, step):
     ax.legend(loc="lower right")
     plt.savefig(f"{folder}/Actual vs Predicted GPR for constraint {c} (step {step}).png", dpi=300)
     plt.close(fig)
-
-
-def plot_acquisition_2d(X_test_raw, acq_values, x_opt, acq_opt, X_train_raw,
-                        folder, step, acq_name):
-    """Plot 2D acquisition function surface."""
-    X1 = X_test_raw[:, 0]
-    X2 = X_test_raw[:, 1]
-    tri = mtri.Triangulation(X1, X2)
-
-    fig = plt.figure(figsize=(6.4, 4.8))
-    ax = fig.add_subplot(111, projection="3d")
-    ax.grid(False)
-
-    surf = ax.plot_trisurf(X1, X2, acq_values, triangles=tri.triangles,
-                           color="k", alpha=0.5, linewidth=0.2, label=acq_name)
-    surf._facecolors2d = surf._facecolor3d
-    surf._edgecolors2d = surf._edgecolor3d
-
-    ax.scatter(x_opt[:, 0], x_opt[:, 1], acq_opt, c="r", marker="o", label="optimum")
-    ax.scatter(X_train_raw[:, 0], X_train_raw[:, 1], np.zeros(len(X_train_raw)),
-               c="gray", marker="o", label="data locations")
-
-    ax.set_title(f"Acquisition Function (step {step})")
-    ax.set_xlabel("$x_1$")
-    ax.set_ylabel("$x_2$")
-    ax.set_zlabel(acq_name)
-    ax.legend(loc="upper right")
-
-    for pane in [ax.xaxis.pane, ax.yaxis.pane, ax.zaxis.pane]:
-        pane.fill = False
-        pane.set_edgecolor("w")
-
-    plt.savefig(f"{folder}/Acquisition ({step} steps).png", dpi=300)
-    plt.close(fig)
-
-
-def plot_constraints_2d(X_test_raw, test_plot_shape, Ys_test_raw, Yc_preds,
-                        Xs_train_raw, new_X, lb, ub, folder, step, N_constr):
-    """Plot 2D constraint contours with predicted vs true boundaries."""
-    from numpy import ma
-
-    X_plot1 = X_test_raw[:, 0].reshape(test_plot_shape)
-    X_plot2 = X_test_raw[:, 1].reshape(test_plot_shape)
-
-    Yc_plot = [Yc.reshape(test_plot_shape) for Yc in Yc_preds]
-
-    plt.rcParams["axes.spines.right"] = False
-    plt.rcParams["axes.spines.top"] = False
-
-    fig = plt.figure()
-    plt.axis("square")
-
-    pad = 0.2
-    plt.xlim([lb[0] - pad, ub[0] + pad])
-    plt.ylim([lb[1] - pad, ub[1] + pad])
-
-    colors = ["r", "b", "g"]
-    markers = [mpl.markers.MarkerStyle("o", fillstyle="none"), "x", "+"]
-
-    # Shade predicted infeasible
-    shader = np.zeros(test_plot_shape)
-    for Yc in Yc_plot:
-        Gshade = ma.masked_where(Yc < 0, shader)
-        plt.contourf(X_plot1, X_plot2, Gshade, alpha=0.5, colors="gray")
-
-    # True contour (black)
-    for Y_test in Ys_test_raw:
-        plt.contour(X_plot1, X_plot2, Y_test.reshape(test_plot_shape),
-                    [0], linewidths=2, colors="k")
-
-    # Predicted constraints (color)
-    for c, Yc in enumerate(Yc_plot):
-        plt.contour(X_plot1, X_plot2, Yc, [0], linewidths=2, colors=colors[c % 3])
-
-    # Current and acquisition points
-    for c in range(N_constr):
-        plt.scatter(Xs_train_raw[c][:, 0], Xs_train_raw[c][:, 1],
-                    c="k", marker=markers[c % 3])
-        if len(new_X[c]):
-            plt.scatter(new_X[c][:, 0], new_X[c][:, 1],
-                        c=colors[c % 3], marker=markers[c % 3], zorder=100 + c)
-
-    plt.xlabel("$x_1$")
-    plt.ylabel("$x_2$")
-    plt.savefig(f"{folder}/Constraint plottings (step {step}).png",
-                dpi=300, bbox_inches="tight")
-    plt.close(fig)
-
-    plt.rcParams["axes.spines.right"] = True
-    plt.rcParams["axes.spines.top"] = True
-
-
-def plot_history(data, folder, acq_name):
-    """Plot convergence history figures."""
-    iters = data["iters"]
-    EFFs = data["EFFs"]
-    total_samples = data["total_samples"]
-    straddle_ratios = data["straddle_ratios"]
-    straddle_lower = data.get("straddle_lower", straddle_ratios)
-    straddle_upper = data.get("straddle_upper", straddle_ratios)
-    straddle_tolerance = data.get("straddle_tolerance", None)
-    Precisions = data["Precisions"]
-    Recalls = data["Recalls"]
-    F1_scores = data["F1_scores"]
-    MCCs = data["MCCs"]
-
-    # Acquisition value history
-    for log_scale in [False, True]:
-        fig, ax = plt.subplots(figsize=(6.4, 4.8))
-        ax.plot(iters, EFFs, "r.-", linewidth=2, label=acq_name)
-        ax.set_title(f"{acq_name} history")
-        ax.set_xlabel("iteration")
-        ax.set_ylabel(acq_name)
-        ax.legend(loc="upper right")
-        if log_scale:
-            plt.yscale("log")
-        suffix = " log" if log_scale else ""
-        plt.savefig(f"{folder}/History {acq_name}{suffix}.png", dpi=300)
-        plt.close(fig)
-
-    # Straddle ratio history with bounds
-    fig, ax = plt.subplots(figsize=(6.4, 4.8))
-
-    # Plot bounds with shading
-    ax.fill_between(iters, straddle_lower, straddle_ratios,
-                    alpha=0.3, color="b", linewidth=0)
-    ax.fill_between(iters, straddle_ratios, straddle_upper,
-                    alpha=0.3, color="b", linewidth=0)
-    ax.plot(iters, straddle_lower, "b-", linewidth=1, label="bounds")
-    ax.plot(iters, straddle_upper, "b-", linewidth=1)
-    ax.plot(iters, straddle_ratios, "b.-", linewidth=2, label="straddle/rare")
-
-    # Convergence tolerance line
-    if straddle_tolerance is not None:
-        ax.axhline(y=straddle_tolerance, color="r", linestyle="--",
-                   linewidth=1, label=f"tolerance ({straddle_tolerance})")
-
-    ax.set_title("Straddle ratio history")
-    ax.set_xlabel("iteration")
-    ax.set_ylabel("straddle/rare ratio")
-    ax.legend(loc="upper right")
-    plt.yscale("log")
-    plt.savefig(f"{folder}/History straddle ratio.png", dpi=300)
-    plt.close(fig)
-
-    # Classification metrics
-    metrics_to_plot = [
-        ("Precisions", Precisions, "r"),
-        ("Recalls", Recalls, "g"),
-        ("F1_scores", F1_scores, "k"),
-        ("MCCs", MCCs, "k"),
-    ]
-    for name, values, color in metrics_to_plot:
-        fig, ax = plt.subplots(figsize=(6.4, 4.8))
-        ax.plot(total_samples, values, f"{color}.-", linewidth=2, label=name.rstrip("s"))
-        ax.set_title(f"{name.rstrip('s')} history")
-        ax.set_xlabel("constraint evaluations")
-        ax.set_ylabel(name.rstrip("s"))
-        ax.legend(loc="lower right")
-        plt.savefig(f"{folder}/History {name.rstrip('s')}.png", dpi=300)
-        plt.close(fig)
 
 
 # =============================================================================
