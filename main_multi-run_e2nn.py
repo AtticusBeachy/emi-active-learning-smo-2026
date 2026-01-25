@@ -6,8 +6,8 @@ PROBLEM_LIST = ["aircraft_lift"] #["vehicle_side_impact"] #["rosenbrock_10d"] #[
 
 ALGORITHM_CONFIG = {
     "n_scatter_gauss": 128,
-    "max_steps": 100,
-    "straddle_tolerance": 0.05,
+    "max_steps": 300,
+    "straddle_tolerance": 0.01, # 1L was 0.01, want to redo 2L with 0.001
     "steps_to_converge": 3,
     "mcc_stability_threshold": 0.99,  # MCC between consecutive iterations for stability
     "eff_ratio": 4.0,  # sample all constraints within this factor of best
@@ -19,9 +19,7 @@ ALGORITHM_CONFIG = {
 EXPERIMENTS1 = {
     "problems": PROBLEM_LIST,
     "acquisition_functions": ["E2NN-EMI-1L"],
-    # "acquisition_functions": ["E2NN-EMI-2L"],
-    # "acquisition_functions": ["E2NN-EMI"],
-    "problem_iters": list(range(1, 6)),  #[1, 2],  #
+    "problem_iters": list(range(1, 3)),
 }
 
 
@@ -43,11 +41,8 @@ ENSEMBLE_SETTINGS1 = N_COPY_ARCH * [
 
 EXPERIMENTS2 = {
     "problems": PROBLEM_LIST,
-    # "acquisition_functions": ["E2NN-EMI-1L"],
     "acquisition_functions": ["E2NN-EMI-2L"],
-    # "acquisition_functions": ["E2NN-EMI"],
-    # "problem_iters": [1, 2],
-    "problem_iters": list(range(1, 6)),
+    "problem_iters": list(range(1, 3)),
 }
 
 
@@ -69,10 +64,8 @@ ENSEMBLE_SETTINGS2 = N_COPY_ARCH * [
 
 EXPERIMENTS3 = {
     "problems": PROBLEM_LIST,
-    # "acquisition_functions": ["E2NN-EMI-1L"],
-    # "acquisition_functions": ["E2NN-EMI-2L"],
     "acquisition_functions": ["E2NN-EMI"],
-    "problem_iters": list(range(1, 6)),  #[1, 2],
+    "problem_iters": list(range(1, 3)),
 }
 
 
@@ -90,15 +83,16 @@ ENSEMBLE_SETTINGS3 = N_COPY_ARCH * [
 ]
 
 
-# EXPERIMENTSs = [EXPERIMENTS1, EXPERIMENTS2, EXPERIMENTS3]
-# ENSEMBLE_SETTINGSs = [
-#     ENSEMBLE_SETTINGS1, ENSEMBLE_SETTINGS2, ENSEMBLE_SETTINGS3
-# ]
-
-
-EXPERIMENTSs = [EXPERIMENTS2]
-ENSEMBLE_SETTINGSs = [ENSEMBLE_SETTINGS2]
-
+EXPERIMENTSs = [
+    EXPERIMENTS1,
+    EXPERIMENTS2,
+    EXPERIMENTS3,
+]
+ENSEMBLE_SETTINGSs = [
+    ENSEMBLE_SETTINGS1,
+    ENSEMBLE_SETTINGS2,
+    ENSEMBLE_SETTINGS3,
+]
 
 for EXPERIMENTS, ENSEMBLE_SETTINGS in zip(EXPERIMENTSs,
                                           ENSEMBLE_SETTINGSs):

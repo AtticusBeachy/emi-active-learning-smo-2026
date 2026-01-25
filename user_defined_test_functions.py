@@ -205,6 +205,85 @@ def g3(X):
 ###############################################################################
 ''' CALLING FUN3D '''
 
+def get_dyn_press(xdat):
+
+    ub = np.array([6.0,  6., 50_000.])  # unitless, deg, meters
+    lb = np.array([1.2, -3., 0.])  #
+
+    ndat = xdat.shape[0]
+    q = np.zeros([ndat, 1])
+    for i in range(ndat):
+        x = xdat[i,:]
+
+        x = x*(ub-lb) + lb
+    
+        ############################# FUNCTIONS FOR READING AND WRITING FILES
+    
+        # from skaero.atmosphere import coesa
+        from ambiance import Atmosphere
+        from scipy import interpolate
+    
+        # unpack input x
+        x = x.flatten() # only a single point
+        x_mach = x[0]
+        x_aoa = x[1]
+        x_height = x[2]
+        x_yaw = 0.0
+    
+        ###### extract atmospheric properties
+    
+        #[T, a, __, Rho] = atmoscoesa(x_height);
+        #h, T, p, rho = coesa.table(x_height)
+        atmos = Atmosphere(x_height)
+        T = atmos.temperature[0]  #kelvin
+        p = atmos.pressure[0]  #pascal
+        rho = atmos.density[0]  #kg/m^3
+        a = atmos.speed_of_sound[0]  #m/s
+        
+        # Get speed of sound
+        # Properties table: 
+        # https://www.cambridge.org/us/files/9513/6697/5546/Appendix_E.pdf
+        # Alternative calculation: https://www.grc.nasa.gov/www/BGH/sound.html
+        t_table = np.array([200., 220., 240., 260., 280., 300., 320., 340.])
+        cv_table = np.array([
+            0.7153, 0.7155, 0.7158, 0.7162, 0.7168, 0.7177, 0.7188, 0.7202])
+        cp_table = np.array([
+            1.002, 1.003, 1.003, 1.003, 1.004, 1.005, 1.006, 1.007])
+        gamma_table = cp_table/cv_table    
+        interpolation_class = interpolate.interp1d(t_table, gamma_table, 
+                                                   fill_value="extrapolate")
+        gamma = interpolation_class(T)
+        
+        # # calorically perfect air:    
+        # gamma_perfect = 1.4
+        # a = np.sqrt(R*T*gamma_perfect)
+        
+        # # calorically imperfect air:
+        # R = 286 # m^2/s^2/K
+        # a = np.sqrt(R*T*gamma)
+    
+        vel = a*x_mach
+        
+        # viscosity from Sutherland's Formula
+        # (https://www.grc.nasa.gov/WWW/K-12/airplane/viscosity.html)
+        S = 198.72/1.8  # R to K
+        T0 = 518.7/1.8  # R to K
+        mu0 = 3.62e-7 * 4.448222 * 1/0.3048**2  #lb-s/ft^2 to N-s/m^2 (est 1.716e-5)
+        mu = mu0*(T/T0)**1.5*(T0+S)/(T+S);
+        # Re is defined according to the grid 
+        # (which is 1 meter, although geometry is converted from in.)
+        Len = 1.0   #4.47 # Aircraft length (meters)
+        Re = Len*vel*rho/mu
+        
+        # dynamic pressure (useful for getting forces and moments)
+        # from https://en.wikipedia.org/wiki/Dynamic_pressure
+        # (compressible isentropic flow)
+        # a more involved alternative equation is: 
+        # https://www.grc.nasa.gov/www/BGH/isentrop.html
+        q[i] = p*(1+0.5*(gamma-1)*x_mach**2)**(gamma/(gamma-1))-p
+    return q
+    
+
 def fun3d_simulation_normx(x, out_name, subfolder):
     """ Modify input deck, run fun3d simulation, and read output deck to get results """
     

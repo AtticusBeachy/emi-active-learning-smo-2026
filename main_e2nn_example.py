@@ -12,7 +12,6 @@ import os
 
 from matplotlib import pyplot as plt
 import matplotlib as mpl
-from scipy.stats import t
 
 import torch
 
@@ -30,6 +29,7 @@ from data_utils import (
     evaluate_test_data,
 )
 from plot_utils import plot_acquisition_2d, plot_constraints_2d, plot_history
+from e2nn_acquisition_functions import EMI
 
 
 rng = default_rng()
@@ -123,51 +123,6 @@ def compute_classification_metrics(Ys_test_raw, Yc_preds):
 
 
 # =============================================================================
-# Acquisition Function
-# =============================================================================
-
-def EMI(X_unscaled, e2nn_ensembles, emulator_function_lists, x_scale_objs,
-        y_scale_objs, transform_fns):
-    """
-    Expected Magnitude of Incorrectness (EMI) acquisition function.
-
-    Uses t-distribution for uncertainty quantification from NN ensembles.
-    """
-    eps = np.finfo("float64").eps
-    N_constr = len(e2nn_ensembles)
-
-    ys = []
-    sigs = []
-    dfs = []
-    for c in range(N_constr):
-        y_c, sig_c, df = predict_ensemble_transform(
-            X_unscaled, e2nn_ensembles[c], emulator_function_lists[c],
-            x_scale_objs[c], y_scale_objs[c], transform_fns[c])
-        ys.append(y_c.reshape(-1, 1))
-        sigs.append(sig_c.reshape(-1, 1) + eps)
-        dfs.append(df)
-
-    ys = np.hstack(ys)
-    sigs = np.hstack(sigs)
-    dfs = np.array(dfs)
-    dfs_tiled = np.tile(dfs, [ys.shape[0], 1])
-
-    # Choose constraint with highest probability of failure
-    p_fails = 1 - t.cdf((0 - ys) / sigs, dfs_tiled)
-    c_idx = np.argmax(p_fails, axis=1)
-    pt_idx = np.arange(ys.shape[0])
-    mu = ys[pt_idx, c_idx]
-    sig = sigs[pt_idx, c_idx]
-    df = dfs_tiled[pt_idx, c_idx]
-
-    # Calculate EMI using t-distribution
-    z = mu / sig
-    emi = -np.abs(mu) * t.cdf(-np.abs(z), df) + df / (df - 1) * (1 + z**2 / df) * sig * t.pdf(z, df)
-
-    return emi, c_idx
-
-
-# =============================================================================
 # Main Adaptive Sampling Loop
 # =============================================================================
 
@@ -184,6 +139,7 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name,
     lb, ub = problem.lb, problem.ub
     N_constr = len(problem.constraint_fns)
     transform_fns = problem.transform_fns
+    analytical_constraint_fns = problem.analytical_constraint_fns or None
 
     # Create output folder
     folder_name = f"{acquisition_fn_name}_example_{problem_iter}"
@@ -346,21 +302,24 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name,
                   f"({steps_to_converge} consecutive steps below tolerance)!")
             # Record final EFF
             obj_fn = lambda x: -EMI(x, e2nn_ensembles, emulator_function_lists,
-                                    x_scale_objs, y_scale_objs, transform_fns)[0]
+                                    x_scale_objs, y_scale_objs, transform_fns,
+                                    analytical_constraint_fns)[0]
             x_opt, f_opt, *_ = global_optimization(
                 obj_fn, lb, ub, Ndim,
                 n_scatter_init=1_000, n_local_opts=10,
                 previous_local_xopt=np.array([]), n_scatter_gauss=n_scatter_gauss)
             x_opt = x_opt.reshape(1, -1)
             EFF_opt, c_idx = EMI(x_opt, e2nn_ensembles, emulator_function_lists,
-                                 x_scale_objs, y_scale_objs, transform_fns)
+                                 x_scale_objs, y_scale_objs, transform_fns,
+                                 analytical_constraint_fns)
             EFFs.append(float(EFF_opt[0]))
             break
 
         # Optimize acquisition function
         print("Beginning acquisition optimization")
         obj_fn = lambda x: -EMI(x, e2nn_ensembles, emulator_function_lists,
-                                x_scale_objs, y_scale_objs, transform_fns)[0]
+                                x_scale_objs, y_scale_objs, transform_fns,
+                                analytical_constraint_fns)[0]
 
         x_opt, f_opt, *_ = global_optimization(
             obj_fn, lb, ub, Ndim,
@@ -369,7 +328,8 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name,
         x_opt = x_opt.reshape(1, -1)
 
         EFF_opt, c_idx = EMI(x_opt, e2nn_ensembles, emulator_function_lists,
-                             x_scale_objs, y_scale_objs, transform_fns)
+                             x_scale_objs, y_scale_objs, transform_fns,
+                             analytical_constraint_fns)
         EFFs.append(float(EFF_opt[0]))
 
         # Plot acquisition (2D only)
@@ -383,7 +343,8 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name,
         for c in range(N_constr):
             eff_val_c, _ = EMI(
                 x_opt, [e2nn_ensembles[c]], [emulator_function_lists[c]],
-                [x_scale_objs[c]], [y_scale_objs[c]], [transform_fns[c]])
+                [x_scale_objs[c]], [y_scale_objs[c]], [transform_fns[c]],
+                analytical_constraint_fns)
             eff_vals[c] = eff_val_c[0]  # convert array to float
 
         # Select constraints to sample based on EFF ratio

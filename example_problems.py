@@ -20,6 +20,7 @@ class ProblemConfig:
     ub: np.ndarray
     constraint_fns: List[Callable]
     transform_fns: List[Callable] = field(default_factory=list)
+    analytical_constraint_fns: List[Callable] = field(default_factory=list)
     Ntest: int = 10_000
     hf_expensive: bool = False
 
@@ -270,10 +271,18 @@ def get_aircraft_lift(subfolder="GHV_wing_2026Jan", #"GHV_34k_i_CGNS",  #
                       out_name="GHV02_300k", #"GHV_fgrid_coarse01",  #
                       minimum_lift=1e4):
     """Aircraft lift force constraint problem."""
-    from user_defined_test_functions import fun3d_simulation_lift_force
+    from user_defined_test_functions import (
+        fun3d_simulation_lift_force, 
+        get_dyn_press
+    )
 
     def lift_constr(x):
         return fun3d_simulation_lift_force(x, out_name, subfolder).flatten() - minimum_lift
+
+    def dyn_press_constr(xdat):
+        q = get_dyn_press(xdat)
+        limit = 120_000 # Pa (X-15 limit)
+        return q - limit
 
     return ProblemConfig(
         name="aircraft_lift",
@@ -282,6 +291,7 @@ def get_aircraft_lift(subfolder="GHV_wing_2026Jan", #"GHV_34k_i_CGNS",  #
         lb=np.zeros(3),
         ub=np.ones(3),
         constraint_fns=[lift_constr],
+        analytical_constraint_fns=[dyn_press_constr],
         Ntest=4000,
         hf_expensive=True,
     )

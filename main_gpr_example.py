@@ -155,12 +155,14 @@ def plot_actual_vs_predicted(Y_test, Y_pred, Sig_pred, folder, c, step):
 # =============================================================================
 
 def compute_acquisition(x, GPR_models, x_stand_objs, transform_fns,
-                        acq_fn, constraint_selector):
+                        acq_fn, constraint_selector,
+                        analytical_constraint_fns=None):
     """
     Compute acquisition value using factory-created acquisition function.
 
     Predicts all constraints, selects the worst constraint per point using
-    the provided selector, then computes acquisition values.
+    the provided selector, then computes acquisition values. Points that
+    violate analytical constraints are masked to have zero acquisition value.
 
     Args:
         x: (N, D) input points
@@ -169,6 +171,8 @@ def compute_acquisition(x, GPR_models, x_stand_objs, transform_fns,
         transform_fns: list of output transform functions
         acq_fn: callable (mu, sig) -> acquisition_value (from create_acquisition_fn)
         constraint_selector: callable (mus, sigs) -> constraint_indices
+        analytical_constraint_fns: list of callable constraints that return
+            positive values when violated (default None)
 
     Returns:
         acq_values: (N,) acquisition values
@@ -193,7 +197,15 @@ def compute_acquisition(x, GPR_models, x_stand_objs, transform_fns,
     mu = mus[pt_idx, c_idx]
     sig = sigs[pt_idx, c_idx]
 
-    return acq_fn(mu, sig), c_idx
+    acq_values = acq_fn(mu, sig)
+
+    # Mask out points that violate analytical constraints
+    if analytical_constraint_fns:
+        for constraint_fn in analytical_constraint_fns:
+            violation = constraint_fn(x) > 0  # True where violated
+            acq_values = np.where(violation.flatten(), 0.0, acq_values)
+
+    return acq_values, c_idx
 
 
 # =============================================================================
@@ -250,6 +262,7 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter,
     lb, ub = problem.lb, problem.ub
     N_constr = len(problem.constraint_fns)
     transform_fns = problem.transform_fns
+    analytical_constraint_fns = problem.analytical_constraint_fns or None
 
     # Create output folder
     folder_name = f"{acquisition_fn_name}_example_{problem_iter}"
@@ -381,21 +394,24 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter,
                   f"({steps_to_converge} consecutive steps below tolerance)!")
             # Still do one more acquisition optimization to record final EFF
             obj_fn = lambda x: -compute_acquisition(
-                x, GPR_models, x_stand_objs, transform_fns, acq_fn, constraint_selector)[0]
+                x, GPR_models, x_stand_objs, transform_fns, acq_fn, constraint_selector,
+                analytical_constraint_fns)[0]
             x_opt, f_opt, *_ = global_optimization(
                 obj_fn, lb, ub, Ndim,
                 n_scatter_init=1_000, n_local_opts=10,
                 previous_local_xopt=np.array([]), n_scatter_gauss=n_scatter_gauss)
             x_opt = x_opt.reshape(1, -1)
             EFF_opt, c_idx = compute_acquisition(
-                x_opt, GPR_models, x_stand_objs, transform_fns, acq_fn, constraint_selector)
+                x_opt, GPR_models, x_stand_objs, transform_fns, acq_fn, constraint_selector,
+                analytical_constraint_fns)
             EFFs.append(float(EFF_opt[0]))
             break
 
         # Optimize acquisition function
         print("Beginning acquisition optimization")
         obj_fn = lambda x: -compute_acquisition(
-            x, GPR_models, x_stand_objs, transform_fns, acq_fn, constraint_selector)[0]
+            x, GPR_models, x_stand_objs, transform_fns, acq_fn, constraint_selector,
+            analytical_constraint_fns)[0]
 
         x_opt, f_opt, *_ = global_optimization(
             obj_fn, lb, ub, Ndim,
@@ -404,7 +420,8 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter,
         x_opt = x_opt.reshape(1, -1)
 
         EFF_opt, c_idx = compute_acquisition(
-            x_opt, GPR_models, x_stand_objs, transform_fns, acq_fn, constraint_selector)
+            x_opt, GPR_models, x_stand_objs, transform_fns, acq_fn, constraint_selector,
+            analytical_constraint_fns)
         EFFs.append(float(EFF_opt[0]))
 
         # Plot acquisition (2D only)
