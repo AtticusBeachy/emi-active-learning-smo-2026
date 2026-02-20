@@ -269,7 +269,7 @@ def get_rosenbrock_nd(Ndim=10):
 
 def get_aircraft_lift(subfolder="GHV_wing_2026Jan", #"GHV_34k_i_CGNS",  #
                       out_name="GHV02_300k", #"GHV_fgrid_coarse01",  #
-                      minimum_lift=1e4):
+                      maximum_lift=1e4):
     """Aircraft lift force constraint problem."""
     from user_defined_test_functions import (
         fun3d_simulation_lift_force, 
@@ -277,7 +277,7 @@ def get_aircraft_lift(subfolder="GHV_wing_2026Jan", #"GHV_34k_i_CGNS",  #
     )
 
     def lift_constr(x):
-        return fun3d_simulation_lift_force(x, out_name, subfolder).flatten() - minimum_lift
+        return fun3d_simulation_lift_force(x, out_name, subfolder).flatten() - maximum_lift
 
     def dyn_press_constr(xdat):
         q = get_dyn_press(xdat)

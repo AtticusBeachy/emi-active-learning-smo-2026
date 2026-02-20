@@ -47,11 +47,11 @@ mpl.rc("ytick", labelsize=12)
 EXPERIMENTS = {
     "problems": ["aircraft_lift"], #["rosenbrock_10d"], #["rosenbrock_2d"], #["vehicle_side_impact"], #["multimodal"], #["rosenbrock_20d"], #["ten_bar_truss"], #
     "acquisition_functions": [
-        "GPR-EGRA", 
-        "GPR-EMI", 
-        "U", 
-        "straddle",
-        "ranjan", 
+        #"GPR-EGRA", 
+        #"GPR-EMI", 
+        #"U", 
+        #"straddle",
+        #"ranjan", 
         # "picheny",
         # "entropy",
         # "lv_h",
@@ -59,7 +59,7 @@ EXPERIMENTS = {
         # "prob_misclass_times_sig",
         "chebyshev_pareto",
     ],
-    "problem_iters": list(range(1, 6)),  #list(range(1, 17)),   #
+    "problem_iters": [4],  #list(range(5, 6)),  #list(range(1, 17)),   #
 }
 
 # Algorithm parameters (shared across all experiments)

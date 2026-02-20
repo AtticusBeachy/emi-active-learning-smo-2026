@@ -23,6 +23,7 @@ def build_e2nn_one_layer(x_train, y_train, emulator_train,
     n_train, N_DIM = x_train.shape
     # n_nodes_L1 = 2*n_train  #8*n_train  #max(2*n_train, 5_000)  #
     n_nodes_L1 = 2*(N_DIM+1)*n_train  #8*n_train  #max(2*n_train, 5_000)  #
+    n_nodes_L1 = min(n_nodes_L1, 10_000)
 
     def get_initializer(bias_range):
         """ Returns function that initializes weights and biases"""

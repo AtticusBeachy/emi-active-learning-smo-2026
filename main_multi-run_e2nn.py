@@ -2,11 +2,11 @@ import numpy as np
 from main_e2nn_example import run_all
 
 
-PROBLEM_LIST = ["aircraft_lift"] #["vehicle_side_impact"] #["rosenbrock_10d"] #["rosenbrock_2d"]  #["multimodal"] #["rosenbrock_20d"] #["ten_bar_truss"] #
+PROBLEM_LIST = ["rosenbrock_10d"] #["aircraft_lift"] #["vehicle_side_impact"] #["rosenbrock_2d"]  #["multimodal"] #["rosenbrock_20d"] #["ten_bar_truss"] #
 
 ALGORITHM_CONFIG = {
     "n_scatter_gauss": 128,
-    "max_steps": 300,
+    "max_steps": 500,
     "straddle_tolerance": 0.01, # 1L was 0.01, want to redo 2L with 0.001
     "steps_to_converge": 3,
     "mcc_stability_threshold": 0.99,  # MCC between consecutive iterations for stability
@@ -19,7 +19,7 @@ ALGORITHM_CONFIG = {
 EXPERIMENTS1 = {
     "problems": PROBLEM_LIST,
     "acquisition_functions": ["E2NN-EMI-1L"],
-    "problem_iters": list(range(1, 3)),
+    "problem_iters": list(range(1, 6)),
 }
 
 
@@ -42,7 +42,7 @@ ENSEMBLE_SETTINGS1 = N_COPY_ARCH * [
 EXPERIMENTS2 = {
     "problems": PROBLEM_LIST,
     "acquisition_functions": ["E2NN-EMI-2L"],
-    "problem_iters": list(range(1, 3)),
+    "problem_iters": list(range(1, 6)),
 }
 
 
@@ -65,7 +65,7 @@ ENSEMBLE_SETTINGS2 = N_COPY_ARCH * [
 EXPERIMENTS3 = {
     "problems": PROBLEM_LIST,
     "acquisition_functions": ["E2NN-EMI"],
-    "problem_iters": list(range(1, 3)),
+    "problem_iters": list(range(1, 6)),
 }
 
 
@@ -85,13 +85,13 @@ ENSEMBLE_SETTINGS3 = N_COPY_ARCH * [
 
 EXPERIMENTSs = [
     EXPERIMENTS1,
-    EXPERIMENTS2,
-    EXPERIMENTS3,
+    #EXPERIMENTS2,
+    #EXPERIMENTS3,
 ]
 ENSEMBLE_SETTINGSs = [
     ENSEMBLE_SETTINGS1,
-    ENSEMBLE_SETTINGS2,
-    ENSEMBLE_SETTINGS3,
+    #ENSEMBLE_SETTINGS2,
+    #ENSEMBLE_SETTINGS3,
 ]
 
 for EXPERIMENTS, ENSEMBLE_SETTINGS in zip(EXPERIMENTSs,
