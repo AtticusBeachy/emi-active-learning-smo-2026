@@ -48,12 +48,11 @@ chosen_dtype = torch.double  #torch.float  #
 # =============================================================================
 
 EXPERIMENTS = {
-    "problems": ["multimodal"], #["rosenbrock_2d"],  #["vehicle_side_impact"], #["rosenbrock_10d"], #["rosenbrock_20d"], #["aircraft_lift"], #["ten_bar_truss"], #
+    "problems": ["rosenbrock_2d"],  #["multimodal"], #["vehicle_side_impact"], #["rosenbrock_10d"], #["rosenbrock_20d"], #["aircraft_lift"], #["ten_bar_truss"], #
     "acquisition_functions": ["E2NN-EMI-1L"],
     # "acquisition_functions": ["E2NN-EMI-2L"],
     # "acquisition_functions": ["E2NN-EMI"],
-    # "acquisition_functions": ["E2NN-EMI-1L-small"],
-    "problem_iters": [1, 2],
+    "case_numbers": [1, 2, 3, 4, 5],
 }
 # (acquisition function name doesn't do anything. 
 # Just use it for labels)
@@ -127,7 +126,7 @@ def compute_classification_metrics(Ys_test_raw, Yc_preds):
 # =============================================================================
 
 def run_adaptive_sampling(problem_name, acquisition_fn_name,
-                          problem_iter, algorithm_config,
+                          case_number, algorithm_config,
                           ensemble_settings,
                           plot_details=False):
     """Run adaptive sampling experiment with NN ensembles."""
@@ -142,11 +141,11 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name,
     analytical_constraint_fns = problem.analytical_constraint_fns or None
 
     # Create output folder
-    folder_name = f"{acquisition_fn_name}_example_{problem_iter}"
+    folder_name = f"{acquisition_fn_name}_example_{case_number}"
     os.makedirs(folder_name, exist_ok=True)
 
     # Load/generate data
-    X_train = load_or_generate_training_data(Ndim, Nsamp, problem_iter)
+    X_train = load_or_generate_training_data(Ndim, Nsamp, case_number)
     X_train_raw = (ub - lb) * X_train + lb
 
     X_test_raw, test_plot_shape = load_or_generate_test_data(problem)
@@ -393,7 +392,7 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name,
         "MCCs": np.array(MCCs),
     }
 
-    filename = f"{folder_name}/plotting_data_{acquisition_fn_name}_iter_{problem_iter}.pkl"
+    filename = f"{folder_name}/plotting_data_{acquisition_fn_name}_iter_{case_number}.pkl"
     with open(filename, "wb") as f:
         pickle.dump(data, f)
 
@@ -412,12 +411,12 @@ def run_all(experiments=EXPERIMENTS, algorithm_config=ALGORITHM_CONFIG,
     """Run all experiments specified in the configuration."""
     for problem_name in experiments["problems"]:
         for acquisition_fn_name in experiments["acquisition_functions"]:
-            for problem_iter in experiments["problem_iters"]:
+            for case_number in experiments["case_numbers"]:
                 print(f"\n{'='*60}")
-                print(f"Running {acquisition_fn_name} on {problem_name}, iter {problem_iter}")
+                print(f"Running {acquisition_fn_name} on {problem_name}, iter {case_number}")
                 print(f"{'='*60}\n")
 
-                run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter,
+                run_adaptive_sampling(problem_name, acquisition_fn_name, case_number,
                                       algorithm_config, ensemble_settings)
 
     print("\nProgram completed successfully")

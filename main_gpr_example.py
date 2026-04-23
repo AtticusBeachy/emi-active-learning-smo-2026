@@ -47,19 +47,14 @@ mpl.rc("ytick", labelsize=12)
 EXPERIMENTS = {
     "problems": ["aircraft_lift"], #["rosenbrock_10d"], #["rosenbrock_2d"], #["vehicle_side_impact"], #["multimodal"], #["rosenbrock_20d"], #["ten_bar_truss"], #
     "acquisition_functions": [
-        #"GPR-EGRA", 
-        #"GPR-EMI", 
-        #"U", 
-        #"straddle",
-        #"ranjan", 
-        # "picheny",
-        # "entropy",
-        # "lv_h",
-        # "entropy_times_variance",
-        # "prob_misclass_times_sig",
+        "GPR-EGRA", 
+        "GPR-EMI", 
+        "U", 
+        "straddle",
+        "ranjan", 
         "chebyshev_pareto",
     ],
-    "problem_iters": [4],  #list(range(5, 6)),  #list(range(1, 17)),   #
+    "case_numbers": [1,2,3,4,5],  #list(range(5, 6)),  #list(range(1, 17)),   #
 }
 
 # Algorithm parameters (shared across all experiments)
@@ -251,7 +246,7 @@ def select_constraints_to_sample(acquisition_values, primary_constraint, min_fra
 # Main Adaptive Sampling Loop
 # =============================================================================
 
-def run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter,
+def run_adaptive_sampling(problem_name, acquisition_fn_name, case_number,
                           algorithm_config, acquisition_settings):
     """Run adaptive sampling experiment."""
 
@@ -265,11 +260,11 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter,
     analytical_constraint_fns = problem.analytical_constraint_fns or None
 
     # Create output folder
-    folder_name = f"{acquisition_fn_name}_example_{problem_iter}"
+    folder_name = f"{acquisition_fn_name}_example_{case_number}"
     os.makedirs(folder_name, exist_ok=True)
 
     # Load/generate data
-    X_train = load_or_generate_training_data(Ndim, Nsamp, problem_iter)
+    X_train = load_or_generate_training_data(Ndim, Nsamp, case_number)
     X_train_raw = (ub - lb) * X_train + lb
 
     X_test_raw, test_plot_shape = load_or_generate_test_data(problem)
@@ -490,7 +485,7 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter,
         "MCCs": np.array(MCCs),
     }
 
-    filename = f"{folder_name}/plotting_data_{acquisition_fn_name}_iter_{problem_iter}.pkl"
+    filename = f"{folder_name}/plotting_data_{acquisition_fn_name}_iter_{case_number}.pkl"
     with open(filename, "wb") as f:
         pickle.dump(data, f)
 
@@ -507,13 +502,13 @@ def run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter,
 if __name__ == "__main__":
     for problem_name in EXPERIMENTS["problems"]:
         for acquisition_fn_name in EXPERIMENTS["acquisition_functions"]:
-            for problem_iter in EXPERIMENTS["problem_iters"]:
+            for case_number in EXPERIMENTS["case_numbers"]:
                 print(f"\n{'='*60}")
-                print(f"Running {acquisition_fn_name} on {problem_name}, iter {problem_iter}")
+                print(f"Running {acquisition_fn_name} on {problem_name}, iter {case_number}")
                 print(f"{'='*60}\n")
 
                 acq_settings = ACQUISITION_SETTINGS.get(acquisition_fn_name, {})
-                run_adaptive_sampling(problem_name, acquisition_fn_name, problem_iter,
+                run_adaptive_sampling(problem_name, acquisition_fn_name, case_number,
                                       ALGORITHM_CONFIG, acq_settings)
 
     print("\nProgram completed successfully")
